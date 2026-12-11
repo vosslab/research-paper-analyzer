@@ -141,6 +141,33 @@ test("excludes repeated running heads and picture labels from the section chart"
   assert.deepEqual(report.figures, [{ label: "Figure 1", page: 3 }]);
 });
 
+test("keeps manuscript headings beside line numbers while excluding a table cell", () => {
+  const text = (page, value, x, y) => ({ ...line(page, value, 12), x, y, fontName: "text" });
+  const report = analyzePaper(
+    makePdf([
+      text(1, "Results", 72, 710),
+      text(1, "The paper reports measurements across all experimental conditions.", 72, 689),
+      text(2, "Method", 72, 740),
+      text(2, "Sample size", 240, 740),
+      text(2, "MATERIALS AND METHODS", 72, 581),
+      text(2, "380", 35, 581),
+      text(2, "The authors selected a sample and followed a standard procedure.", 72, 560),
+      text(2, "381", 35, 560),
+      text(3, "References", 72, 610),
+      text(3, "942", 35, 610),
+      text(3, "1. Example citation", 72, 580),
+    ]),
+  );
+  assert.deepEqual(
+    report.sections.map((section) => [section.heading, section.page]),
+    [
+      ["Results", 1],
+      ["MATERIALS AND METHODS", 2],
+    ],
+  );
+  assert.equal(report.references?.page, 3);
+});
+
 test("keeps figure counts when there are no reliable section boundaries", () => {
   const report = analyzePaper(
     makePdf([
@@ -166,7 +193,7 @@ test("identifies a thesis from the title page even when it has research sections
   assert.equal(report.articleTypeEvidence?.page, 1);
 });
 
-test("recognizes a paginated table of contents before inferring a research article", () => {
+test("leaves type unresolved when Methods and Results appear in a document with a paginated contents list", () => {
   const report = analyzePaper(
     makePdf([
       line(1, "An example reference guide", 20),
@@ -177,8 +204,7 @@ test("recognizes a paginated table of contents before inferring a research artic
       line(4, "Results", 14),
     ]),
   );
-  assert.equal(report.articleType, "Other");
-  assert.deepEqual(report.articleTypeEvidence, { label: "Contents", page: 2 });
+  assert.equal(report.articleType, "Undetermined");
 });
 
 test("keeps article format, affiliations, and stated study site as separate facts", () => {

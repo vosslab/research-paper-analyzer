@@ -22,6 +22,10 @@ The section bars use extracted character counts and the paper's detected main he
 text counts toward its parent section. Detected subsection headings and page numbers appear in
 **Show details**. References have a separate count.
 
+<!-- screenshots:begin (managed by screenshot-docs) -->
+![Expanded Show details with Methods subsections and a caption list locating Figure 2 on PDF page 9](screenshots/paper_details.webp)
+<!-- screenshots:end -->
+
 The citation comes from the selected PDF. Check an uncertain title, journal, or year against the
 article's first page before applying the assignment's date requirement. A preprint can have a
 different year from its published version.
@@ -47,6 +51,5 @@ matching test and the normal project checks after refreshing.
 
 ## Publish the site
 
-The repository does not currently publish a public site. `deploy-pages.yml` is a root workflow
-template for a maintainer to activate after local verification; it is not an active workflow under
-`.github/workflows/`.
+The app is available at [Paper Snapshot on GitHub Pages](https://vosslab.github.io/research-paper-analyzer/).
+The repository includes the [deploy-pages.yml](../deploy-pages.yml) workflow template for maintainers.

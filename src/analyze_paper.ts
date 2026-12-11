@@ -188,7 +188,7 @@ function findArticleType(
         line.page === contents.page && /^\d+(?:\.\d+)*\s+.+(?:\.\s*){4,}\d+$/.test(line.text),
     ).length >= 2
   ) {
-    return { type: "Other", evidence: { label: contents.text, page: contents.page } };
+    return { type: "Undetermined" };
   }
   const hasMethods = sections.some((section) => isMethodsHeading(section.heading));
   const hasResults = sections.some((section) => isResultsHeading(section.heading));

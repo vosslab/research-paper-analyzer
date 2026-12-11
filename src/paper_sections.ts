@@ -138,7 +138,9 @@ function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
       next !== undefined &&
       next.page === line.page &&
       Math.abs(next.y - line.y) < 2 &&
-      Math.abs(next.x - line.x) > line.size * 3;
+      Math.abs(next.x - line.x) > line.size * 3 &&
+      // In line-numbered manuscripts, the extractor can place the gutter number after the heading.
+      (next.x > line.x || !/^\d+$/.test(next.text));
     if (named && !inTableRow) {
       headings.push({
         index,

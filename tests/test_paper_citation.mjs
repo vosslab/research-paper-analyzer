@@ -46,6 +46,20 @@ test("skips a ResearchGate cover sheet and reads the article title", () => {
   });
 });
 
+test("accepts a printed title that mentions a repository", () => {
+  const citation = findCitation(
+    [
+      line(1, "Comparing ResearchGate, repositories, and library search", 20),
+      line(1, "Journal of Information Science Volume 47 May 2021", 10),
+      line(1, "Abstract", 12),
+      line(2, "A larger display heading within the article", 26),
+    ],
+    {},
+  );
+  assert.equal(citation.title, "Comparing ResearchGate, repositories, and library search");
+  assert.equal(citation.year, 2021);
+});
+
 test("uses a plausible embedded title while rejecting identifier metadata", () => {
   const citation = findCitation(
     [
@@ -100,7 +114,7 @@ test("keeps a journal masthead out of the title", () => {
       line(1, "International Journal of Testing", 16),
       line(1, "The Role of Item Models in", 16),
       line(1, "Automatic Item Generation", 16),
-      line(2, "This article may be used for research, teaching, and private study purposes.", 10),
+      line(2, "The digital library includes a separate usage page.", 10),
       line(3, "International Journal of Testing, 12: 273\u2013298, 2012", 8),
     ],
     {},

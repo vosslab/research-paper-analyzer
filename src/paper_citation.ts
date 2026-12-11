@@ -9,10 +9,10 @@ export type PaperCitation = {
 const MONTH_NAME =
   "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
 const TITLE_BOILERPLATE =
-  /(?:researchgate|see discussions|author profiles|\bdoi\b|^pii\s*:|\.(?:docx?|vp|pdf|indd|tex)$|^https?:|^article in\b|^citations?$|^reads?$|^abstract$|^keywords?:?$)/i;
+  /^(?:see discussions, stats, and author profiles\b|researchgate(?: publication)?$|doi\s*:|pii\s*:|https?:|article in\b|citations?$|reads?$|abstract$|keywords?:?$)|\.(?:docx?|vp|pdf|indd|tex)$|\bdoi\s*:?\s*10\.\d{4,9}\//i;
 const JOURNAL_WORD =
-  /\b(?:journals?|research|sciences?|medicine|biology|letters|reviews?|proceedings|bulletin|annals|archives|cell|nature|biorxiv|frontiers)\b|^(?:j\.|proc\.|front\.|annu\. rev\.)\s/i;
-const GENERIC_MASTHEAD = /^(?:press|journal|annual reviews|nature publishing group)$/i;
+  /\b(?:journals?|research|sciences?|medicine|biology|letters|reviews?|proceedings|bulletin|annals|archives|cell|nature|frontiers)\b|^(?:j\.|proc\.|front\.|annu\. rev\.)\s/i;
+const GENERIC_MASTHEAD = /^(?:press|journal|annual reviews)$|\bpublishing group$/i;
 const VOLUME = /\b(?:volume|vol\.?|issue|no\.?|number)\s*\d+/i;
 const JOURNAL_CITATION_FORMATS = [
   /^(.+?)\s*,?\s+\d{1,4}:\s*\d+(?:\s*[-\u2013]\s*\d+)?\s*,\s*(19\d{2}|20\d{2})\b/,
@@ -35,13 +35,8 @@ function normalizedText(value: string): string {
 
 function openingLines(lines: TextLine[]): TextLine[] {
   const firstPage = lines[0]?.page ?? 1;
-  const hasTermsPage = lines.some(
-    (line) =>
-      line.page === firstPage + 1 &&
-      /^this article may be used for research, teaching/i.test(line.text),
-  );
   return lines
-    .filter((line) => line.page <= firstPage + (hasTermsPage ? 2 : 1))
+    .filter((line) => line.page <= firstPage + 2)
     .map((line) => ({ ...line, text: normalizedText(line.text) }));
 }
 
@@ -61,7 +56,9 @@ function isTitleCandidate(value: string): boolean {
 }
 
 function isAuthorLine(value: string): boolean {
-  return /(?:\bet al\.\b|[,;]\s*[A-Z][a-z]+|\b(?:department|university|institute)\b)/i.test(value);
+  return /\bet al\.(?:\s|$)|^(?:department|faculty|school) of\b|^university of\b|\S+@\S+/i.test(
+    value,
+  );
 }
 
 function titleScore(line: TextLine): number {
@@ -89,9 +86,11 @@ function findTitle(
   journal: string | undefined,
 ): string | undefined {
   const metadataTitle = usableMetadataTitle(metadata.title);
+  const abstractIndex = opening.findIndex((line) => /^abstract(?:$|[:.])/i.test(line.text));
+  const titleLines = abstractIndex === -1 ? opening : opening.slice(0, abstractIndex);
   const linesOnPage = new Map<number, number>();
   const candidates: TextLine[] = [];
-  for (const [index, line] of opening.entries()) {
+  for (const [index, line] of titleLines.entries()) {
     const linesBefore = linesOnPage.get(line.page) ?? 0;
     linesOnPage.set(line.page, linesBefore + 1);
     const isJournal = journal !== undefined && line.text.toLowerCase() === journal.toLowerCase();
@@ -100,7 +99,7 @@ function findTitle(
       continue;
     }
     candidates.push(line);
-    const nextLine = opening[index + 1];
+    const nextLine = titleLines[index + 1];
     if (
       nextLine !== undefined &&
       nextLine.page === line.page &&
@@ -123,6 +122,7 @@ function findTitle(
 }
 
 function cleanJournal(value: string): string | undefined {
+  const preprintMasthead = /^[A-Za-z][\w.-]*(?: [A-Za-z][\w.-]*)? preprint$/i.test(value);
   const cleaned = value
     .replace(/^\S+ et al\.\s+/i, "")
     .replace(/\s+(?:volume|vol\.?|issue|no\.?|number)\s*\d.*$/i, "")
@@ -134,9 +134,10 @@ function cleanJournal(value: string): string | undefined {
     cleaned.length > 100 ||
     /[!?]$/.test(cleaned) ||
     (cleaned.endsWith(".") && !/\b[A-Za-z]{1,5}\.$/.test(cleaned)) ||
-    (!/^[A-Z][A-Za-z .:&'\u2019-]+$/.test(cleaned) && cleaned !== "bioRxiv") ||
+    !/^[A-Za-z][A-Za-z .:&'\u2019-]+$/.test(cleaned) ||
+    (!preprintMasthead && !/^[A-Z]/.test(cleaned)) ||
     GENERIC_MASTHEAD.test(cleaned) ||
-    !JOURNAL_WORD.test(cleaned)
+    (!preprintMasthead && !JOURNAL_WORD.test(cleaned))
   ) {
     return undefined;
   }
