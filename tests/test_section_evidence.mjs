@@ -26,6 +26,63 @@ test("keeps wrapped availability notices and linked caption lists out of supplem
   assert.equal(result.references?.page, 1);
 });
 
+for (const notice of [
+  ["Eight figures are available at http:", "//example.org/supplement/figures."],
+  ["Supplementary materials are provided as a separate PDF."],
+]) {
+  test(`omits the supplement availability notice "${notice[0]}"`, () => {
+    const result = findSections([
+      line(1, "Discussion", 720, "bold"),
+      line(1, "The experiments produced similar results.", 700),
+      line(1, "Supplementary Material", 640, "bold"),
+      ...notice.map((text, index) => line(1, text, 625 - index * 12)),
+      line(2, "Acknowledgments", 720, "bold"),
+      line(2, "We thank our colleagues for their reviews.", 700),
+      line(2, "References", 660, "bold"),
+      line(2, "1. Adams A. An earlier report.", 645),
+    ]);
+    assert.deepEqual(result.auxiliarySections, []);
+    assert.equal(result.supplementaryLineIndexes.size, 0);
+  });
+}
+
+test("recognizes a figure download notice on the page after its description", () => {
+  const result = findSections([
+    line(1, "Discussion", 720, "bold"),
+    line(1, "The experiments produced similar results.", 700),
+    line(1, "Supporting Information", 115, "bold"),
+    line(1, "Figure S1. The distribution of the measured values.", 100, "bold"),
+    line(1, "The histogram shows the distance between adjacent measurements.", 86),
+    line(2, "Found at DOI: 10.1000/journal.123.sg001 (1.8 MB TIF).", 720),
+    line(2, "Figure S2. The profile of the largest sample.", 705, "bold"),
+    line(2, "Found at DOI: 10.1000/journal.123.sg002 (2 MB TIF).", 691),
+    line(2, "References", 660, "bold"),
+    line(2, "1. Adams A. An earlier report.", 645),
+  ]);
+  assert.deepEqual(result.auxiliarySections, []);
+  assert.equal(result.supplementaryLineIndexes.size, 0);
+  assert.equal(result.references?.page, 2);
+});
+
+test("recognizes printed Supporting Text with a split word after References", () => {
+  const result = findSections([
+    line(1, "Discussion", 720, "bold"),
+    line(1, "Supporting Text, which is published on the journal web site, has details.", 700),
+    line(1, "References", 660, "bold"),
+    line(1, "1. Adams A. An earlier report.", 645),
+    line(2, "Supp orting Text", 720, "bold"),
+    line(2, "Constrained Cross-Correlation Function. The derivation starts with:", 690, "bold"),
+    line(2, "C(x) = f(x) + g(x)", 668),
+    line(3, "The denominator uses the same coordinates.", 720),
+  ]);
+  assert.deepEqual(
+    result.auxiliarySections.map(({ heading, page, endPage }) => [heading, page, endPage]),
+    [["Supporting Text", 2, 3]],
+  );
+  assert.deepEqual([...result.supplementaryLineIndexes], [4, 5, 6, 7]);
+  assert.equal(result.references?.endPage, 1);
+});
+
 test("recognizes a supplement PDF with a printed cover and keeps its methods out of the chart", () => {
   const result = findSections([
     line(1, "Supporting Online Material for", 710, "bold"),
@@ -43,6 +100,19 @@ test("recognizes a supplement PDF with a printed cover and keeps its methods out
     [["Supporting Online Material for", 1, 3]],
   );
   assert.ok(result.supplementaryLineIndexes.has(7));
+});
+
+test("preserves a supplement cover when its DOI masthead follows the heading in text order", () => {
+  const result = findSections([
+    line(1, "SUPPORT ING INFOR MATION", 715, "bold", 290),
+    line(1, "doi: 10.1000/journal.123", 742),
+    line(1, "www.example.org/journal", 40),
+    line(2, "Figure S1. Measurements at high magnification.", 520),
+    line(3, "Figure S2. Measurements at low magnification.", 520),
+  ]);
+  assert.equal(result.auxiliarySections[0]?.heading, "SUPPORTING INFORMATION");
+  assert.equal(result.auxiliarySections[0]?.page, 1);
+  assert.equal(result.auxiliarySections[0]?.endPage, 3);
 });
 
 test("assigns a caption to its supplemental banner when PDF line order is reversed", () => {

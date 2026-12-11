@@ -114,13 +114,46 @@ test("issue evidence works without the catalog and volume numbers cannot supply 
   );
 });
 
-test("a reference to another journal cannot supply the article's issue year", () => {
-  const lines = [
-    ...page(["Mycology", "ISSN 2150-1203", "Published online 2020"]),
-    ...page(["Bibliography", "Other Journal, Volume 45, 1985"], 2),
+test("bibliography entries cannot supply the article's venue or issue year", () => {
+  const cases = [
+    ["References and Notes", "Other Journal, Volume 45, 1985"],
+    ["Literature Cited", "Mycology, Volume 45, 1985"],
+    ["Bibliography", "Mycology (1985). 45:891"],
+    ["References", "Other Journal 45: 891, 1985"],
   ];
-  const report = analyzePaper({ lines, metadata: {}, pageCount: 2, textlessPages: [] }, catalog);
+  for (const reference of cases) {
+    const lines = page(["ISSN 2150-1203", "Published online 2020", ...reference]);
+    const report = analyzePaper({ lines, metadata: {}, pageCount: 1, textlessPages: [] }, catalog);
 
-  assert.equal(report.journal, "Mycology");
-  assert.equal(report.year, 2020);
+    assert.equal(report.journal, "Mycology");
+    assert.equal(report.year, 2020);
+    assert.equal(findCitation(lines, {}, catalog).journal, undefined);
+    assert.equal(findCitation(lines, {}).year, 2020);
+  }
+});
+
+test("a printed issue footer remains evidence after the references heading", () => {
+  const lines = page(["Published online 2019", "References", "An earlier study (1985)."]);
+  lines.push(
+    { page: 1, x: 220, y: 24, size: 9, text: "Mycology 7 (2020) 5-16" },
+    { page: 1, x: 510, y: 24, size: 9, text: "12" },
+  );
+
+  const citation = findCitation(lines, {}, catalog);
+  assert.equal(citation.journal, "Mycology");
+  assert.equal(citation.year, 2020);
+});
+
+test("a visually higher copyright notice survives out-of-order text extraction", () => {
+  const lines = page(["The article's title", "References", "An earlier study (1985)."]);
+  lines.push({ page: 1, x: 220, y: 747, size: 9, text: "Copyright 2020" });
+
+  assert.equal(findCitation(lines, {}).year, 2020);
+});
+
+test("a contents entry for References leaves the article year available", () => {
+  const lines = page(["Contents", "Introduction", "References", "Publication date: 2020"]);
+  lines.push({ page: 1, x: 400, y: 696, size: 10, text: "45" });
+
+  assert.equal(findCitation(lines, {}).year, 2020);
 });

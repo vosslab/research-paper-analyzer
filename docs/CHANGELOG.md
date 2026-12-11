@@ -2,6 +2,11 @@
 
 ### Additions and New Features
 
+- Added a System, Light, and Dark theme selector to Paper Snapshot. It follows the device
+  setting by default and saves explicit choices in the browser.
+
+- Added the corrected 847-PDF confusion matrix summary to the main README.
+
 - Added the browser-only Paper snapshot application for BIOL 301 paper selection.
 - Added local PDF text extraction, a concise paper-statistics summary, and an optional closed
   details disclosure with section, caption, author, and citation evidence.
@@ -17,6 +22,7 @@
   for the original Luna comparison. Both are historical records of superseded scores.
 - Added corrected full-corpus scores and a pinned benchmark for comparisons against the repaired
   source-label set. [corrected_metrics.md](active_plans/audits/paper_corpus_847/corrected_metrics.md)
+  [benchmark_luna_v2.json](active_plans/audits/paper_corpus_847/benchmark_luna_v2.json)
 - Refreshed the README opening and the captured summary and Details screenshots for the current
   compact report.
 
@@ -78,6 +84,9 @@
   named by explicit markers, initials, and e-mail addresses.
 - Distinguish body Methods from abstract headings and recognize appended supplement content.
   Improve caption detection for split labels, repeated captions, and in-text callouts.
+- Screen bibliography entries when choosing the publication year, resolve conflicts between
+  author markers and email matches, and exclude notice-only supplement headings from appended
+  supplement detection.
 - Check each corrected source label's `sourceBasename` against its manifest row before scoring.
   Update the usage guide and corpus audit to point to the corrected scores and generate new local
   HTML and CSV reports in an ignored output directory.

@@ -85,7 +85,7 @@ type CaptionCandidate = {
   identifier: string;
   index: number;
   page: number;
-  strength: "description" | "label" | "continued" | "reordered";
+  strength: "delimited" | "description" | "label" | "continued" | "reordered";
   splitIdentifier?: string;
 };
 
@@ -100,7 +100,7 @@ const CAPTION_SEPARATOR = /^\s*[.:|\-\u2013\u2014]\s*/;
 const CONTINUED_CAPTION = /^(?:\(\s*)?c[ou]nt(?:inued)?\.?(?=$|[\s.)])/i;
 const DOT_LEADER = /(?:\.\s*){4,}\d+$/;
 const CALLOUT_VERB =
-  /^(?:(?:also|clearly|further|above|below)\s+)*(?:shows?|showing|is|are|was|were|has|have|can|could|may|must|will|would|indicates?|depicts?|demonstrates?|presents?|illustrates?|compares?|lists?|contains?|summari[sz]es?|gives?|provides?|reports?|represents?|reveals?|includes?|describes?)\b/i;
+  /^(?:(?:also|clearly|further|above|below|therefore|thus|similarly|instead)\s+)*(?:shows?|showing|is|are|was|were|has|have|can|could|may|must|will|would|indicates?|depicts?|demonstrates?|presents?|illustrates?|compares?|lists?|contains?|summari[sz]es?|gives?|provides?|reports?|represents?|reveals?|includes?|describes?)\b/i;
 const CALLOUT_END = /(?:\b(?:in|with|of|from|to|as|at|and|or|see|compare)|\()$/i;
 
 function captionIdentifier(value: string, label: CaptionLabel): string {
@@ -235,6 +235,7 @@ function findCaptions(
       splitIdentifier = identifier + splitNumber[1].replace(/\s/g, "").replace(/[Il]/g, "1");
       remainder = remainder.slice(splitNumber[1].length);
     }
+    const delimited = CAPTION_SEPARATOR.test(remainder);
     const description = remainder.replace(CAPTION_SEPARATOR, "").trim();
     const precedingCallout =
       previous !== undefined &&
@@ -244,13 +245,10 @@ function findCaptions(
     if (
       /^[,;)\]'\u2019]/.test(remainder.trim()) ||
       /^[\u2013\u2014-]\d/.test(remainder) ||
-      (!CAPTION_SEPARATOR.test(remainder) &&
+      (!delimited &&
         (CALLOUT_VERB.test(description) || /^(?:and|or|through|in|of|from)\b/.test(description))) ||
       precedingCallout ||
-      (split !== null &&
-        leading === null &&
-        description !== "" &&
-        !CAPTION_SEPARATOR.test(remainder))
+      (split !== null && leading === null && description !== "" && !delimited)
     ) {
       references.add(identifier);
       continue;
@@ -263,7 +261,9 @@ function findCaptions(
         ? "continued"
         : description === ""
           ? "label"
-          : "description",
+          : delimited
+            ? "delimited"
+            : "description",
       splitIdentifier,
     });
   }
@@ -310,7 +310,7 @@ function preferCaption(
   identifier: string,
   candidate: CaptionCandidate,
 ): void {
-  const strength = { continued: 0, label: 1, reordered: 2, description: 2 };
+  const strength = { continued: 0, label: 1, reordered: 2, description: 2, delimited: 3 };
   const existing = captions.get(identifier);
   if (existing === undefined || strength[candidate.strength] > strength[existing.strength]) {
     captions.set(identifier, candidate);

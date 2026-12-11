@@ -87,3 +87,19 @@ test("a singular note with a unique author marker takes precedence over a nearby
     [{ name: "Alice Brown", page: 1 }],
   );
 });
+
+test("a singular label retains both byline authors when the note names their mailing addresses", () => {
+  assert.deepEqual(
+    names([
+      line(1, "Timothy S. Baker and Mavis Agbandje-McKenna*", 680),
+      line(1, "Abstract", 650),
+      line(1, "* Corresponding author. Mailing address for T. S. Baker: Department", 110),
+      line(1, "of Chemistry. Mailing address for M. Agbandje-McKenna:", 98),
+      line(1, "Department of Biochemistry and Molecular Biology", 86),
+    ]),
+    [
+      { name: "Mavis Agbandje-McKenna", page: 1 },
+      { name: "Timothy S. Baker", page: 1 },
+    ],
+  );
+});

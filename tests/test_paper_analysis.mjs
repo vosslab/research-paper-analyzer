@@ -326,7 +326,7 @@ test("follows a corresponding-author star and a uniquely matching email surname"
       line(1, "A study", 18),
       line(1, "Qiao Zhou1*", 12),
       line(1, "Anne Grapin-Botton", 12),
-      line(1, "* Corresponding author", 10),
+      line(1, "* Corresponding authors", 10),
       line(1, "e-mail: botton@example.edu", 10),
       line(1, "Methods", 14),
       line(2, "Results", 14),

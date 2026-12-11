@@ -205,3 +205,26 @@ test("reports the PDF page count when an image-only scan has no selectable text"
     "No selectable text was found. Showing the PDF page count; choose a text-readable copy for a paper summary.",
   );
 });
+
+test("follows the system theme and remembers an explicit choice", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const theme = page.getByRole("combobox", { name: "Theme" });
+  const background = (): Promise<string> =>
+    page.locator("html").evaluate((root) => getComputedStyle(root).backgroundColor);
+  const light = await background();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(background).not.toBe(light);
+  const dark = await background();
+  await theme.selectOption({ label: "Light" });
+  await expect.poll(background).toBe(light);
+  await page.reload();
+  await expect(theme).toHaveValue("light");
+  await expect.poll(background).toBe(light);
+  await theme.selectOption({ label: "System" });
+  await expect.poll(background).toBe(dark);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(background).toBe(light);
+  await theme.selectOption({ label: "Dark" });
+  await expect.poll(background).toBe(dark);
+});

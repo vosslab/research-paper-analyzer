@@ -10,7 +10,15 @@ const REFERENCES = /^(references|bibliography|literature cited)$/i;
 const AUXILIARY_SECTION =
   /^(?:(?:figures?|tables?)(?:\s+(?:and|&)\s+(?:figures?|tables?))?|(?:figure|table)?\s*(?:captions?|legends?)|appendi(?:x|ces)(?:\s+[A-Z0-9]+)?)$/i;
 const SUPPLEMENTARY_SECTION =
-  /^(?:supplement(?:ary|al)?(?:\s+(?:materials?|information|data|text))?(?:\s+for(?:\s+online\s+only)?)?|supporting (?:information|online materials?(?: for)?)|figures and figure supplements|extended data)$/i;
+  /^(?:supplement(?:ary|al)?(?:\s+(?:materials?|information|data|text))?(?:\s+for(?:\s+online\s+only)?)?|supporting (?:information|text|online materials?(?: for)?)|figures and figure supplements|extended data)$/i;
+const SUPPORTING_HEADINGS = [
+  "Supporting Information",
+  "Supporting Text",
+  "Supporting Online Material",
+  "Supporting Online Materials",
+  "Supporting Online Material for",
+  "Supporting Online Materials for",
+];
 const SUPPLEMENT_COVER =
   /^(supplement(?:ary|al) (?:materials?|information|data|text))(?: (?:associated with|for)\s+\S|:\s+\S)/i;
 const SUPPLEMENT_ITEM =
@@ -18,8 +26,8 @@ const SUPPLEMENT_ITEM =
 const SUPPLEMENT_CONTENT_HEADING =
   /^(?:(?:supplement(?:ary|al)|SI|SOM) (?:experimental procedures|materials and methods|methods|figure legends|discussion|results|text)|this PDF file includes)\s*[:.]?$/i;
 const SUPPLEMENT_LINK_NOTICE =
-  /\b(?:(?:can|may) be found|(?:is|are) available)\b.{0,42}\b(?:online|with this article|at (?:doi|https?:|www\.)|on (?:the )?web)\b|\brefer to (?:the )?web version\b|\bfound at:\s*(?:doi|https?:)|\((?:PDF|TIF?F|DOCX?|XLSX?|CSV|ZIP|MOV|MP4)\)(?:\s|$)/i;
-const LINK_START = /^(?:https?:\/\/|www\.|doi:\s*10\.|10\.\d+\/)/i;
+  /\b(?:(?:can|may) be found|(?:is|are) (?:available|provided))\b.{0,42}\b(?:(?:online|with this article|on (?:the )?web|(?:in|as) (?:a )?separate (?:file|PDF))\b|at\s+(?:doi\b|https?\s*:|www\.))|\brefer to (?:the )?web version\b|\bfound at\s*:?\s*(?:doi\b|https?\s*:)|\((?:\d+(?:\.\d+)?\s*[KMG]B\s+)?(?:PDF|TIF?F|DOCX?|XLSX?|CSV|ZIP|MOV|MP4|WMV)\)(?:[.\s]|$)/i;
+const LINK_START = /^(?:https?\s*:\s*\/\s*\/|www\s*\.|doi\s*:\s*10\.|10\.\d+\/)/i;
 const AFTER_REFERENCES =
   /^(?:acknowledg(e)?ments?|author contributions?|competing interests?|additional information|appendix(?: [A-Z0-9]+)?)[:.]?$/i;
 const OTHER_SECTIONS =
@@ -129,14 +137,18 @@ function isAuxiliaryProse(line: TextLine, previous: TextLine | undefined): boole
 }
 
 function normalizedHeading(label: string): string {
-  if (!/\b\p{L} \p{L} \p{L}\b/u.test(label)) {
+  const standard = /^s/i.test(label)
+    ? SUPPORTING_HEADINGS
+    : ["Materials and Methods", "Methods", "Introduction", "Results", "Discussion"];
+  if (standard !== SUPPORTING_HEADINGS && !/\b\p{L} \p{L} \p{L}\b/u.test(label)) {
     return label;
   }
-  const standard = ["Materials and Methods", "Methods", "Introduction", "Results", "Discussion"];
-  const expanded = standard.find(
-    (heading) => heading.replace(/ /g, "").toLowerCase() === label.replace(/ /g, "").toLowerCase(),
-  );
-  return expanded === undefined ? label : uppercase(label) ? expanded.toUpperCase() : expanded;
+  const compact = label.replace(/\s+/g, "").toLowerCase();
+  const expanded = standard.find((heading) => heading.replace(/ /g, "").toLowerCase() === compact);
+  if (expanded === undefined || expanded.toLowerCase() === label.toLowerCase()) {
+    return label;
+  }
+  return uppercase(label) ? expanded.toUpperCase() : expanded;
 }
 
 function sameRowText(line: TextLine, neighbor: TextLine | undefined): boolean {
@@ -242,7 +254,11 @@ function supplementOpening(
     );
   const hasCaption =
     precedingCaption >= 0 || opening.some((line) => SUPPLEMENT_ITEM.test(line.text));
-  const firstIsExternal = first?.page === title.page && /^(?:https?:\/\/|www\.)/i.test(first.text);
+  const firstIsExternal =
+    first?.page === title.page &&
+    first.y < title.y &&
+    Math.abs(first.x - title.x) < 35 &&
+    LINK_START.test(first.text);
   const isNotice =
     SUPPLEMENT_LINK_NOTICE.test(firstParagraph) ||
     (opening.some((line) => SUPPLEMENT_ITEM.test(line.text) || /^file S\d+/i.test(line.text)) &&

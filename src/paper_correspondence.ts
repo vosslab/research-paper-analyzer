@@ -21,7 +21,7 @@ const PERSON_NAME = new RegExp(
 );
 
 type BylineName = { name: string; line: TextLine; marker?: string };
-type ContactNote = { body: string; marker?: string; plural: boolean };
+type ContactNote = { body: string; marker?: string; singular: boolean; plural: boolean };
 
 export function findCorrespondingAuthors(
   lines: TextLine[],
@@ -33,17 +33,27 @@ export function findCorrespondingAuthors(
     const note = readContactNote(line.text);
     if (note === undefined) continue;
 
-    const block = contactBlock(lines, index, note.body);
-    const direct = namesInContactBlock(block, byline, line.page, affiliationPattern);
-    const inferred = uniqueNames([
-      ...namesForContactInitials(block, byline),
-      ...[...block.matchAll(CONTACT_EMAIL)].flatMap(([email]) => namesForEmail(byline, email)),
-    ]);
     const marked = note.marker === undefined ? [] : namesForMarker(byline, line, note.marker);
+    const block = contactBlock(lines, index, note.body);
+    let selected = marked;
+    if (note.singular && marked.length === 1) {
+      // Some journals use the singular label even when the note lists several named addresses.
+      const addresses = [...block.matchAll(/\bmailing address for ([^:]+):/gi)].flatMap((match) => {
+        const name = resolveBylineName(byline, match[1] ?? "");
+        return name === undefined ? [] : [name];
+      });
+      if (addresses.includes(marked[0] ?? "")) selected = [...marked, ...addresses];
+    } else {
+      const direct = namesInContactBlock(block, byline, line.page, affiliationPattern);
+      const inferred = [
+        ...namesForContactInitials(block, byline),
+        ...[...block.matchAll(CONTACT_EMAIL)].flatMap(([email]) => namesForEmail(byline, email)),
+      ];
 
-    // A shared affiliation mark alone cannot establish which of its authors handles correspondence.
-    const unambiguousMark = marked.length === 1 || note.plural ? marked : [];
-    const selected = direct.length > 0 ? direct : [...unambiguousMark, ...inferred];
+      // A shared affiliation mark alone cannot establish which authors handle correspondence.
+      const unambiguousMark = marked.length === 1 || note.plural ? marked : [];
+      selected = direct.length > 0 ? direct : [...unambiguousMark, ...inferred];
+    }
     for (const name of uniqueNames(selected)) {
       const key = nameKey(name);
       if (!authors.has(key)) authors.set(key, { name, page: line.page });
@@ -66,6 +76,7 @@ function readContactNote(value: string): ContactNote | undefined {
   return {
     body: body.replace(/^(?:to\b\s*)?[:.]?\s*/i, ""),
     marker,
+    singular: /\bcorresponding author\b/i.test(value),
     plural: /\bcorresponding authors\b/i.test(value),
   };
 }

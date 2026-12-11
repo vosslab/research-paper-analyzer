@@ -32,6 +32,35 @@ The summary can leave citation fields or headings unresolved. Check them against
 before using the publication year or counts for the assignment. Image-only scans need a
 text-readable copy.
 
+Use **Theme** to follow your device setting (**System**) or choose **Light** or **Dark**.
+The browser remembers your choice when local storage is available.
+
+## Corpus confusion matrix
+
+We tested Paper Snapshot on 847 PDFs used during development. Each row measures whether the
+app detected a feature. We scored only PDFs with a known reference label for that feature
+and counted missing app results as negative.
+
+| Feature | PDFs scored | TP | FP | FN | TN | Precision | Recall | Specificity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main figures | 607 | 574 | 1 | 14 | 18 | 99.8% | 97.6% | 94.7% |
+| Main tables | 572 | 292 | 21 | 4 | 255 | 93.3% | 98.6% | 92.4% |
+| Methods heading | 676 | 303 | 78 | 34 | 261 | 79.5% | 89.9% | 77.0% |
+| References | 695 | 621 | 1 | 68 | 5 | 99.8% | 90.1% | 83.3% |
+| Corresponding author | 682 | 333 | 19 | 87 | 243 | 94.6% | 79.3% | 92.7% |
+| Appended supplement | 748 | 10 | 0 | 0 | 738 | 100% | 100% | 100% |
+
+TP and FP are true and false positives. FN and TN are false and true negatives.
+Recall is also called sensitivity.
+
+Exact figure counts matched in 495 of 607 PDFs and exact table counts in 513 of 572.
+The corresponding-author row checks whether the app returned a name. The
+[full benchmark](docs/active_plans/audits/paper_corpus_847/corrected_metrics.md)
+reports name accuracy separately.
+
+Only 10 PDFs had confirmed appended supplements. Five helped tune the detector, and
+17 additional supplement flags remain unverified.
+
 ## Documentation
 
 - [docs/USAGE.md](docs/USAGE.md) explains the summary, journal metric, and optional PubMed check.

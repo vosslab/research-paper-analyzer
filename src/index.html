@@ -2,6 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta id="color-scheme" name="color-scheme" content="light dark" />
+    <script>
+      // Restore the saved theme before the stylesheet paints the page.
+      try {
+        const theme = localStorage.getItem("paper-snapshot-theme");
+        if (theme === "light" || theme === "dark") {
+          document.getElementById("color-scheme").content = theme;
+        }
+      } catch {
+        // Keep the system preference when storage is blocked.
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
@@ -14,7 +26,17 @@
     <main class="page-shell">
       <header class="app-header">
         <div class="site-header">
-          <p class="eyebrow">BIOL 301</p>
+          <div class="header-tools">
+            <p class="eyebrow">BIOL 301</p>
+            <label class="theme-picker">
+              Theme
+              <select id="theme">
+                <option value="light dark">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+          </div>
           <h1>Paper snapshot</h1>
         </div>
 

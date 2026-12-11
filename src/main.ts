@@ -58,7 +58,26 @@ function updateCitation(container: HTMLElement, paper: PaperReport): void {
   }
 }
 
+function setupTheme(): void {
+  const scheme = requiredElement<HTMLMetaElement>("color-scheme");
+  const picker = requiredElement<HTMLSelectElement>("theme");
+  picker.value = scheme.content;
+  picker.addEventListener("change", () => {
+    scheme.content = picker.value;
+    try {
+      if (picker.value === "light dark") {
+        localStorage.removeItem("paper-snapshot-theme");
+      } else {
+        localStorage.setItem("paper-snapshot-theme", picker.value);
+      }
+    } catch {
+      // The current page still uses the selected theme without storage.
+    }
+  });
+}
+
 function setupAnalysis(): void {
+  setupTheme();
   const form = requiredElement<HTMLFormElement>("pdf-form");
   const fileInput = requiredElement<HTMLInputElement>("pdf-file");
   const status = requiredElement<HTMLElement>("analysis-status");
