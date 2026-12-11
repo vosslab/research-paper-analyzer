@@ -8,6 +8,15 @@
 - Added a committed OpenAlex journal catalog, a refresh command, and dated two-year mean
   citedness when a journal match is available.
 - Added focused analysis and browser fixtures, including a text-readable synthetic PDF.
+- Added a local 847-PDF browser corpus runner, an offline HTML/CSV report, and a deterministic
+  comparison of a frozen independently checked source sample.
+- Added the versioned [847-PDF corpus report](active_plans/audits/paper_corpus_847/README.md) with
+  path-safe HTML and CSV artifacts that use manifest IDs and basenames instead of workstation paths.
+- Added a separate [full-corpus metrics report](active_plans/audits/paper_corpus_847/full_corpus_metrics.md)
+  and a sanitized [benchmark_luna_v1.json](active_plans/audits/paper_corpus_847/benchmark_luna_v1.json)
+  for source-reviewed detection metrics and future frozen-build comparisons.
+- Refreshed the README opening and the captured summary and Details screenshots for the current
+  compact report.
 
 ### Behavior or Interface Changes
 
@@ -16,9 +25,14 @@
 - PDF bytes and extracted text stay in the browser. PubMed is an optional external link that a
   student opens from a detected public DOI or PMID.
 - Section and total character values are extracted-text estimates. Figure and table values are
-  main-article caption estimates; image-only or poorly extractable pages are reported as partial.
+  main-article caption estimates. Image-only files receive a page-count-only scan summary, and
+  poorly extractable pages are reported as partial.
 - The shipped OpenAlex catalog has a 2026-10-14 source snapshot and displays the 2025
   `2yr_mean_citedness` metric. It is context, not a prestige tier or paper recommendation.
+- The summary now calls inferred Methods-and-Results evidence **Research candidate**. It does not
+  present that evidence as a publisher format or a per-paper percentage.
+- The default location line now shows the corresponding author's country when found, otherwise the
+  modal affiliation country or region. Full affiliation countries remain in Details.
 
 ### Fixes and Maintenance
 
@@ -36,6 +50,25 @@
   README and usage guide.
 - Keep section headings next to manuscript line numbers. A numeric gutter label to the left of a
   heading no longer makes the heading look like a table cell.
+- Keep References, caption/legend blocks, and supplemental blocks outside the section chart. Their
+  extracted character counts stay available in Details without inflating a final main section.
+- Refine auxiliary-boundary detection with general prose-continuation and download-notice checks.
+  The chart keeps main-section ranges when an Appendix or Supplemental Information phrase is part of
+  body text or a landing-page notice.
+- Separate candidate heading detection from document-wide boundary selection. Formal ISBN front
+  matter plus Contents identifies a book or chapter outline, so the app suppresses its article chart
+  while retaining independently detected figures and tables.
+- Keep structured abstract labels under Abstract when the opening heading sequence recurs in the
+  body. The checked preprint now charts Methods on PDF page 4, where the main Methods begins.
+- Read the paper's publication year from the citation text in corpus exports. The independently
+  loaded OpenAlex metric has its own year.
+- Keep a fully textless PDF useful by rendering its catalog page count in a scan-only summary.
+  Derived citation, caption, section, and author facts remain unavailable.
+- Recover captions split across a two-column gutter, standalone and Roman-numeral table captions,
+  and main-bibliography boundaries when no printed heading is available. Screen prose callouts and
+  appended supplementary captions from main-article counts.
+- Resolve corresponding-author notes from explicit symbols, names, initials, and designated e-mail
+  addresses while retaining multi-author correspondence notes.
 
 ### Decisions and Failures
 
@@ -83,3 +116,27 @@
 - At 1366 x 768, the review's summary, W2 prompt, and closed Details fit on screen; at 390 px,
   it had no horizontal overflow. One printed Beydag-Tasoz top-level heading, `Connecting organs
   and cell types`, remains undetected by the PDF heuristic and is treated as an estimate.
+- The local corpus runner preserves ordered manifest rows, status and reason evidence, and the empty
+  external-request list. The final run used manifest SHA-256
+  `32795faeeceb4fb8fdc2e0f89800a1e25dc33c9896287fdd55d25b64dc6e60e5` and bundle SHA-256
+  `d57f61508af1aac7b96fd90f5503abf3eed01530fd2a7ca5ebe6dcd3d7dbbdec`. It produced 847 ordered
+  rows in 46.24 seconds: 780 complete, 39 partial, and 28 image-only, with no unreadable or error rows
+  or browser page errors. The versioned HTML and CSV each contain 847 rows.
+- The formal book rule recognized 15 book or chapter entries and removed their article charts. The
+  two former tallest charts had 42 and 20 rows and were verified books. The final corpus has 691
+  charted reports, 128 other rendered reports without a chart, and a maximum chart height of 15 rows.
+- A frozen 15-PDF source sample was compared with literal, normalized field checks. It found title
+  matches for 9 of 15, journal matches for 1 of 11 assessed, year matches for 7 of 13 assessed,
+  one directly comparable article-type match, References matches for 7 of 7 assessed, and 32 of 46
+  expected non-reference headings. These are fixed-sample diagnostic results, not corpus-wide
+  accuracy estimates.
+- A stratified audit of 12 PDFs longer than three pages with a detected Methods-like heading found
+  source evidence of original research in all 12. A five-page PDF printed as LETTER also contains
+  Methods, so the rule remains evidence for a Research candidate rather than a format classifier or
+  confidence percentage.
+- Final integration checks passed: 64 Node tests, 1002 Python tests, and one final smoke run in each
+  of Chromium, Firefox, and WebKit. An independent closeout also verified manifest order, hashes,
+  847 raw/HTML/CSV rows, source comparison, and the reported-PDF sentinel.
+- Added [metrics.md](active_plans/audits/paper_corpus_847/metrics.md): a Poppler page-count audit of
+  all 847 PDFs and conservative precision, recall, sensitivity, and specificity tables for the
+  independently labeled source sample.

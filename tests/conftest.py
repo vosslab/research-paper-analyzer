@@ -49,7 +49,13 @@ collect_ignore = ["e2e", "playwright"]
 #       "ascii_compliance": ["human_readable-*.html"],
 #       "pyflakes_code_lint": ["devel/scratch_*.py"],
 #   }
-REPO_HYGIENE_FILTERS = {}
+# The corpus snapshot preserves Unicode names, titles, and headings extracted from PDFs.
+REPO_HYGIENE_FILTERS = {
+	"ascii_compliance": [
+		"docs/active_plans/audits/paper_corpus_847/index.html",
+		"docs/active_plans/audits/paper_corpus_847/papers.csv",
+	],
+}
 
 
 # === OPTIONAL_HELPERS_MENU ===

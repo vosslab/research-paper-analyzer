@@ -1,7 +1,7 @@
 # Paper snapshot
 
-Paper snapshot helps BIOL 301 students choose a paper to read. It turns a research PDF into a
-compact view of its citation, section sizes, figures, and tables. The PDF stays in the browser.
+Paper snapshot helps BIOL 301 students choose a paper to read. It shows the citation, article type,
+section sizes, and figure and table counts at a glance. The PDF stays in the browser.
 
 [Open Paper Snapshot on GitHub Pages](https://vosslab.github.io/research-paper-analyzer/).
 

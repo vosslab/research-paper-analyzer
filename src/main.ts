@@ -100,14 +100,6 @@ function setupAnalysis(): void {
       if (!isCurrent()) {
         return;
       }
-      if (pdf.lines.length === 0) {
-        setStatus(
-          status,
-          "No selectable text was found. This looks like an image-only scan; choose a text-readable PDF.",
-        );
-        return;
-      }
-
       setStatus(status, "Summarizing paper...");
       const paper = analyzePaper(pdf);
       if (!isCurrent()) {
@@ -116,7 +108,12 @@ function setupAnalysis(): void {
 
       renderReport(reportContainer, paper);
       setReportVisible(reportContainer, true);
-      setStatus(status, "Analysis complete. This PDF stayed in your browser.");
+      setStatus(
+        status,
+        pdf.lines.length === 0
+          ? "No selectable text was found. Showing the PDF page count; choose a text-readable copy for a paper summary."
+          : "Analysis complete. This PDF stayed in your browser.",
+      );
       if (canLookUpJournalMetric(paper)) {
         void addJournalMetric(paper, controller, run);
       }

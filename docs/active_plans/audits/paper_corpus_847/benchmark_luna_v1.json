@@ -1,0 +1,606 @@
+{
+  "benchmarkId": "luna-full-corpus-v1",
+  "createdAt": "2026-12-11",
+  "description": "Aggregate source-review scores for immutable Paper Snapshot builds on the 847-row corpus.",
+  "scope": {
+    "manifestSha256": "32795faeeceb4fb8fdc2e0f89800a1e25dc33c9896287fdd55d25b64dc6e60e5",
+    "sourceLabelFilesSha256": "8a6ddc1b8e73b235967ecc4f2be4a7521130e1ffc93fb0e1df7e7b5831496be5",
+    "sourceLabelCount": 847,
+    "duplicateGroups": 52,
+    "conflictingDeterminateFieldGroupDecisionsMasked": 42,
+    "reviewerMethod": "Luna agent source review; one shard that had seen app output was independently replaced before scoring.",
+    "limitations": "Agent-generated labels are not human-validated ground truth. Null and masked fields are unassessed. Heading examples support recall only."
+  },
+  "snapshots": {
+    "baseline": {
+      "schemaVersion": 1,
+      "methodology": {
+        "articleType": "Exact category agreement after normalizing explicit equivalents: Mini Review to Review, Research Letter to Letter / correspondence, and unrecognized Other: subtype labels to Other. The original source label and evidence remain in the per-paper records.",
+        "headings": "Independently verified main-section heading examples are recall-only. Unlisted headings are not treated as negatives.",
+        "unknowns": "Null source labels are unassessed and excluded from that field's denominator. Exact value errors are reported separately from binary presence detections."
+      },
+      "provenance": {
+        "manifestSha256": "32795faeeceb4fb8fdc2e0f89800a1e25dc33c9896287fdd55d25b64dc6e60e5",
+        "sourceLabelFilesSha256": "8a6ddc1b8e73b235967ecc4f2be4a7521130e1ffc93fb0e1df7e7b5831496be5",
+        "rawBundleSha256": "2afa49acbb882f217d2ab322e2c904f5b824615cecab5f7dac6bcb558650abb7",
+        "rawGeneratedAt": "2026-12-11T18:34:20.563Z",
+        "rawResultCount": 847,
+        "sourceLabelCount": 847,
+        "sourceComparisonCount": 847,
+        "pageReferenceTool": "pdfinfo",
+        "predictionFileSha256": "0e52a5220da22de1b6a3e272fbea20a0e5352fc705a7d89a351251be42b34046"
+      },
+      "metrics": {
+        "schemaVersion": 1,
+        "inputs": {
+          "rawManifestSha256": "32795faeeceb4fb8fdc2e0f89800a1e25dc33c9896287fdd55d25b64dc6e60e5",
+          "rawBundleSha256": "2afa49acbb882f217d2ab322e2c904f5b824615cecab5f7dac6bcb558650abb7",
+          "rawGeneratedAt": "2026-12-11T18:34:20.563Z",
+          "rawResultCount": 847,
+          "comparisonSchemaVersion": 1,
+          "pageReferenceTool": "pdfinfo",
+          "structuralLabelFiles": 25,
+          "structuralLabeledPapers": 847
+        },
+        "methodology": {
+          "exact": "A wrong labeled value counts as one false positive and one false negative. Specificity is unavailable because these are positive-fact labels rather than exhaustive negative classes.",
+          "binary": "Binary scores treat a missing or unavailable app value as a negative decision. Null source labels are excluded from that metric; figure/table unavailable predictions are counted separately.",
+          "headings": "The frozen heading audit lists expected headings without an exhaustive set of non-headings, so it supports recall and sensitivity only."
+        },
+        "metrics": {
+          "pageCount": {
+            "evaluated": 847,
+            "reported": 819,
+            "reportableRate": 0.9669421487603306,
+            "positiveSupport": 847,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 819,
+              "falsePositive": 0,
+              "falseNegative": 28,
+              "trueNegative": null
+            },
+            "precision": 1,
+            "recall": 0.9669421487603306,
+            "sensitivity": 0.9669421487603306,
+            "specificity": null,
+            "unavailablePredictions": 28,
+            "meanAbsoluteError": 0
+          },
+          "title": {
+            "evaluated": 806,
+            "reported": 778,
+            "reportableRate": 0.9652605459057072,
+            "positiveSupport": 806,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 435,
+              "falsePositive": 343,
+              "falseNegative": 371,
+              "trueNegative": null
+            },
+            "precision": 0.5591259640102828,
+            "recall": 0.5397022332506204,
+            "sensitivity": 0.5397022332506204,
+            "specificity": null
+          },
+          "journal": {
+            "evaluated": 735,
+            "reported": 168,
+            "reportableRate": 0.22857142857142856,
+            "positiveSupport": 735,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 108,
+              "falsePositive": 60,
+              "falseNegative": 627,
+              "trueNegative": null
+            },
+            "precision": 0.6428571428571429,
+            "recall": 0.1469387755102041,
+            "sensitivity": 0.1469387755102041,
+            "specificity": null
+          },
+          "publicationYear": {
+            "evaluated": 757,
+            "reported": 426,
+            "reportableRate": 0.5627476882430648,
+            "positiveSupport": 757,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 388,
+              "falsePositive": 38,
+              "falseNegative": 369,
+              "trueNegative": null
+            },
+            "precision": 0.9107981220657277,
+            "recall": 0.512549537648613,
+            "sensitivity": 0.512549537648613,
+            "specificity": null
+          },
+          "articleType": {
+            "evaluated": 48,
+            "reported": 47,
+            "reportableRate": 0.9791666666666666,
+            "positiveSupport": 48,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 14,
+              "falsePositive": 33,
+              "falseNegative": 34,
+              "trueNegative": null
+            },
+            "precision": 0.2978723404255319,
+            "recall": 0.2916666666666667,
+            "sensitivity": 0.2916666666666667,
+            "specificity": null
+          },
+          "headingRecall": {
+            "evaluated": 1529,
+            "positiveSupport": 1529,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 1036,
+              "falsePositive": null,
+              "falseNegative": 493,
+              "trueNegative": null
+            },
+            "precision": null,
+            "recall": 0.6775670372792675,
+            "sensitivity": 0.6775670372792675,
+            "specificity": null
+          },
+          "figureCount": {
+            "evaluated": 600,
+            "reported": 588,
+            "reportableRate": 0.98,
+            "positiveSupport": 600,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 375,
+              "falsePositive": 213,
+              "falseNegative": 225,
+              "trueNegative": null
+            },
+            "precision": 0.6377551020408163,
+            "recall": 0.625,
+            "sensitivity": 0.625,
+            "specificity": null,
+            "meanAbsoluteError": 0.8860544217687075
+          },
+          "tableCount": {
+            "evaluated": 570,
+            "reported": 550,
+            "reportableRate": 0.9649122807017544,
+            "positiveSupport": 570,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 404,
+              "falsePositive": 146,
+              "falseNegative": 166,
+              "trueNegative": null
+            },
+            "precision": 0.7345454545454545,
+            "recall": 0.7087719298245614,
+            "sensitivity": 0.7087719298245614,
+            "specificity": null,
+            "meanAbsoluteError": 0.6727272727272727
+          },
+          "mainFigures": {
+            "evaluated": 600,
+            "positiveSupport": 576,
+            "negativeSupport": 24,
+            "confusion": {
+              "truePositive": 550,
+              "falsePositive": 7,
+              "falseNegative": 26,
+              "trueNegative": 17
+            },
+            "precision": 0.9874326750448833,
+            "recall": 0.9548611111111112,
+            "sensitivity": 0.9548611111111112,
+            "specificity": 0.7083333333333334,
+            "unavailablePredictions": 12
+          },
+          "mainTables": {
+            "evaluated": 570,
+            "positiveSupport": 309,
+            "negativeSupport": 261,
+            "confusion": {
+              "truePositive": 199,
+              "falsePositive": 9,
+              "falseNegative": 110,
+              "trueNegative": 252
+            },
+            "precision": 0.9567307692307693,
+            "recall": 0.6440129449838188,
+            "sensitivity": 0.6440129449838188,
+            "specificity": 0.9655172413793104,
+            "unavailablePredictions": 20
+          },
+          "methodsHeading": {
+            "evaluated": 670,
+            "positiveSupport": 325,
+            "negativeSupport": 345,
+            "confusion": {
+              "truePositive": 277,
+              "falsePositive": 103,
+              "falseNegative": 48,
+              "trueNegative": 242
+            },
+            "precision": 0.7289473684210527,
+            "recall": 0.8523076923076923,
+            "sensitivity": 0.8523076923076923,
+            "specificity": 0.7014492753623188,
+            "unavailablePredictions": 0
+          },
+          "references": {
+            "evaluated": 695,
+            "positiveSupport": 687,
+            "negativeSupport": 8,
+            "confusion": {
+              "truePositive": 557,
+              "falsePositive": 3,
+              "falseNegative": 130,
+              "trueNegative": 5
+            },
+            "precision": 0.9946428571428572,
+            "recall": 0.8107714701601164,
+            "sensitivity": 0.8107714701601164,
+            "specificity": 0.625,
+            "unavailablePredictions": 0
+          },
+          "supplement": {
+            "evaluated": 760,
+            "positiveSupport": 24,
+            "negativeSupport": 736,
+            "confusion": {
+              "truePositive": 5,
+              "falsePositive": 32,
+              "falseNegative": 19,
+              "trueNegative": 704
+            },
+            "precision": 0.13513513513513514,
+            "recall": 0.20833333333333334,
+            "sensitivity": 0.20833333333333334,
+            "specificity": 0.9565217391304348,
+            "unavailablePredictions": 0
+          },
+          "correspondingAuthor": {
+            "evaluated": 682,
+            "positiveSupport": 413,
+            "negativeSupport": 269,
+            "confusion": {
+              "truePositive": 142,
+              "falsePositive": 24,
+              "falseNegative": 271,
+              "trueNegative": 245
+            },
+            "precision": 0.8554216867469879,
+            "recall": 0.34382566585956414,
+            "sensitivity": 0.34382566585956414,
+            "specificity": 0.9107806691449815,
+            "unavailablePredictions": 0
+          },
+          "articleTypeAllCategories": {
+            "assessed": 175,
+            "unknown": 672,
+            "matched": 39,
+            "missing": 136,
+            "different": 0,
+            "reported": 39,
+            "positiveSupport": 175,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 39,
+              "falsePositive": 0,
+              "falseNegative": 136,
+              "trueNegative": null
+            },
+            "precision": 1,
+            "recall": 0.22285714285714286,
+            "sensitivity": 0.22285714285714286,
+            "specificity": null,
+            "accuracy": 0.22285714285714286,
+            "reportableRate": 0.22285714285714286
+          }
+        }
+      }
+    },
+    "current": {
+      "schemaVersion": 1,
+      "methodology": {
+        "articleType": "Exact category agreement after normalizing explicit equivalents: Mini Review to Review, Research Letter to Letter / correspondence, and unrecognized Other: subtype labels to Other. The original source label and evidence remain in the per-paper records.",
+        "headings": "Independently verified main-section heading examples are recall-only. Unlisted headings are not treated as negatives.",
+        "unknowns": "Null source labels are unassessed and excluded from that field's denominator. Exact value errors are reported separately from binary presence detections."
+      },
+      "provenance": {
+        "manifestSha256": "32795faeeceb4fb8fdc2e0f89800a1e25dc33c9896287fdd55d25b64dc6e60e5",
+        "sourceLabelFilesSha256": "8a6ddc1b8e73b235967ecc4f2be4a7521130e1ffc93fb0e1df7e7b5831496be5",
+        "rawBundleSha256": "1a0a9bccbee8feae72a1791390300ebe60842f2d3bf2d0ec049579969b54fb99",
+        "rawGeneratedAt": "2026-12-11T19:12:50.350Z",
+        "rawResultCount": 847,
+        "sourceLabelCount": 847,
+        "sourceComparisonCount": 847,
+        "pageReferenceTool": "pdfinfo",
+        "predictionFileSha256": "b159193d58b2c0aea7d188994d4dbb33b72320768b7fb57d3a44ba5f183d2dec"
+      },
+      "metrics": {
+        "schemaVersion": 1,
+        "inputs": {
+          "rawManifestSha256": "32795faeeceb4fb8fdc2e0f89800a1e25dc33c9896287fdd55d25b64dc6e60e5",
+          "rawBundleSha256": "1a0a9bccbee8feae72a1791390300ebe60842f2d3bf2d0ec049579969b54fb99",
+          "rawGeneratedAt": "2026-12-11T19:12:50.350Z",
+          "rawResultCount": 847,
+          "comparisonSchemaVersion": 1,
+          "pageReferenceTool": "pdfinfo",
+          "structuralLabelFiles": 25,
+          "structuralLabeledPapers": 847
+        },
+        "methodology": {
+          "exact": "A wrong labeled value counts as one false positive and one false negative. Specificity is unavailable because these are positive-fact labels rather than exhaustive negative classes.",
+          "binary": "Binary scores treat a missing or unavailable app value as a negative decision. Null source labels are excluded from that metric; figure/table unavailable predictions are counted separately.",
+          "headings": "The frozen heading audit lists expected headings without an exhaustive set of non-headings, so it supports recall and sensitivity only."
+        },
+        "metrics": {
+          "pageCount": {
+            "evaluated": 847,
+            "reported": 847,
+            "reportableRate": 1,
+            "positiveSupport": 847,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 847,
+              "falsePositive": 0,
+              "falseNegative": 0,
+              "trueNegative": null
+            },
+            "precision": 1,
+            "recall": 1,
+            "sensitivity": 1,
+            "specificity": null,
+            "unavailablePredictions": 0,
+            "meanAbsoluteError": 0
+          },
+          "title": {
+            "evaluated": 806,
+            "reported": 778,
+            "reportableRate": 0.9652605459057072,
+            "positiveSupport": 806,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 435,
+              "falsePositive": 343,
+              "falseNegative": 371,
+              "trueNegative": null
+            },
+            "precision": 0.5591259640102828,
+            "recall": 0.5397022332506204,
+            "sensitivity": 0.5397022332506204,
+            "specificity": null
+          },
+          "journal": {
+            "evaluated": 735,
+            "reported": 168,
+            "reportableRate": 0.22857142857142856,
+            "positiveSupport": 735,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 108,
+              "falsePositive": 60,
+              "falseNegative": 627,
+              "trueNegative": null
+            },
+            "precision": 0.6428571428571429,
+            "recall": 0.1469387755102041,
+            "sensitivity": 0.1469387755102041,
+            "specificity": null
+          },
+          "publicationYear": {
+            "evaluated": 757,
+            "reported": 426,
+            "reportableRate": 0.5627476882430648,
+            "positiveSupport": 757,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 388,
+              "falsePositive": 38,
+              "falseNegative": 369,
+              "trueNegative": null
+            },
+            "precision": 0.9107981220657277,
+            "recall": 0.512549537648613,
+            "sensitivity": 0.512549537648613,
+            "specificity": null
+          },
+          "articleType": {
+            "evaluated": 48,
+            "reported": 47,
+            "reportableRate": 0.9791666666666666,
+            "positiveSupport": 48,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 14,
+              "falsePositive": 33,
+              "falseNegative": 34,
+              "trueNegative": null
+            },
+            "precision": 0.2978723404255319,
+            "recall": 0.2916666666666667,
+            "sensitivity": 0.2916666666666667,
+            "specificity": null
+          },
+          "headingRecall": {
+            "evaluated": 1529,
+            "positiveSupport": 1529,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 1024,
+              "falsePositive": null,
+              "falseNegative": 505,
+              "trueNegative": null
+            },
+            "precision": null,
+            "recall": 0.6697187704381949,
+            "sensitivity": 0.6697187704381949,
+            "specificity": null
+          },
+          "figureCount": {
+            "evaluated": 600,
+            "reported": 588,
+            "reportableRate": 0.98,
+            "positiveSupport": 600,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 441,
+              "falsePositive": 147,
+              "falseNegative": 159,
+              "trueNegative": null
+            },
+            "precision": 0.75,
+            "recall": 0.735,
+            "sensitivity": 0.735,
+            "specificity": null,
+            "meanAbsoluteError": 0.6751700680272109
+          },
+          "tableCount": {
+            "evaluated": 570,
+            "reported": 550,
+            "reportableRate": 0.9649122807017544,
+            "positiveSupport": 570,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 404,
+              "falsePositive": 146,
+              "falseNegative": 166,
+              "trueNegative": null
+            },
+            "precision": 0.7345454545454545,
+            "recall": 0.7087719298245614,
+            "sensitivity": 0.7087719298245614,
+            "specificity": null,
+            "meanAbsoluteError": 0.6727272727272727
+          },
+          "mainFigures": {
+            "evaluated": 600,
+            "positiveSupport": 576,
+            "negativeSupport": 24,
+            "confusion": {
+              "truePositive": 550,
+              "falsePositive": 7,
+              "falseNegative": 26,
+              "trueNegative": 17
+            },
+            "precision": 0.9874326750448833,
+            "recall": 0.9548611111111112,
+            "sensitivity": 0.9548611111111112,
+            "specificity": 0.7083333333333334,
+            "unavailablePredictions": 12
+          },
+          "mainTables": {
+            "evaluated": 570,
+            "positiveSupport": 309,
+            "negativeSupport": 261,
+            "confusion": {
+              "truePositive": 199,
+              "falsePositive": 9,
+              "falseNegative": 110,
+              "trueNegative": 252
+            },
+            "precision": 0.9567307692307693,
+            "recall": 0.6440129449838188,
+            "sensitivity": 0.6440129449838188,
+            "specificity": 0.9655172413793104,
+            "unavailablePredictions": 20
+          },
+          "methodsHeading": {
+            "evaluated": 670,
+            "positiveSupport": 325,
+            "negativeSupport": 345,
+            "confusion": {
+              "truePositive": 269,
+              "falsePositive": 96,
+              "falseNegative": 56,
+              "trueNegative": 249
+            },
+            "precision": 0.736986301369863,
+            "recall": 0.8276923076923077,
+            "sensitivity": 0.8276923076923077,
+            "specificity": 0.7217391304347827,
+            "unavailablePredictions": 0
+          },
+          "references": {
+            "evaluated": 695,
+            "positiveSupport": 687,
+            "negativeSupport": 8,
+            "confusion": {
+              "truePositive": 573,
+              "falsePositive": 3,
+              "falseNegative": 114,
+              "trueNegative": 5
+            },
+            "precision": 0.9947916666666666,
+            "recall": 0.834061135371179,
+            "sensitivity": 0.834061135371179,
+            "specificity": 0.625,
+            "unavailablePredictions": 0
+          },
+          "supplement": {
+            "evaluated": 760,
+            "positiveSupport": 24,
+            "negativeSupport": 736,
+            "confusion": {
+              "truePositive": 7,
+              "falsePositive": 32,
+              "falseNegative": 17,
+              "trueNegative": 704
+            },
+            "precision": 0.1794871794871795,
+            "recall": 0.2916666666666667,
+            "sensitivity": 0.2916666666666667,
+            "specificity": 0.9565217391304348,
+            "unavailablePredictions": 0
+          },
+          "correspondingAuthor": {
+            "evaluated": 682,
+            "positiveSupport": 413,
+            "negativeSupport": 269,
+            "confusion": {
+              "truePositive": 78,
+              "falsePositive": 8,
+              "falseNegative": 335,
+              "trueNegative": 261
+            },
+            "precision": 0.9069767441860465,
+            "recall": 0.18886198547215496,
+            "sensitivity": 0.18886198547215496,
+            "specificity": 0.9702602230483272,
+            "unavailablePredictions": 0
+          },
+          "articleTypeAllCategories": {
+            "assessed": 175,
+            "unknown": 672,
+            "matched": 39,
+            "missing": 136,
+            "different": 0,
+            "reported": 39,
+            "positiveSupport": 175,
+            "negativeSupport": null,
+            "confusion": {
+              "truePositive": 39,
+              "falsePositive": 0,
+              "falseNegative": 136,
+              "trueNegative": null
+            },
+            "precision": 1,
+            "recall": 0.22285714285714286,
+            "sensitivity": 0.22285714285714286,
+            "specificity": null,
+            "accuracy": 0.22285714285714286,
+            "reportableRate": 0.22285714285714286
+          }
+        }
+      }
+    }
+  }
+}

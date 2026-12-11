@@ -5,6 +5,7 @@ import type { DocumentMetadata, PdfText, TextLine } from "./paper_report.js";
 type PdfTextItem = {
   str: string;
   transform: unknown[];
+  width: unknown;
   height: unknown;
   hasEOL: unknown;
   fontName: unknown;
@@ -21,6 +22,7 @@ function isPdfTextItem(value: unknown): value is PdfTextItem {
   return (
     typeof item["str"] === "string" &&
     Array.isArray(item["transform"]) &&
+    "width" in item &&
     "height" in item &&
     "hasEOL" in item
   );
@@ -29,6 +31,17 @@ function isPdfTextItem(value: unknown): value is PdfTextItem {
 function numberAt(values: unknown[], index: number): number {
   const value = values[index];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function horizontalEnd(item: PdfTextItem, x: number): number {
+  // Vertical text has no useful horizontal advance in its PDF transform. Its
+  // reported width follows the vertical axis, so applying it here would make
+  // unrelated content appear to overlap.
+  if (Math.abs(numberAt(item.transform, 0)) === 0) {
+    return x;
+  }
+  const width = typeof item.width === "number" && Number.isFinite(item.width) ? item.width : 0;
+  return x + Math.max(width, 0);
 }
 
 function metadataString(info: object, property: string): string | undefined {
@@ -95,10 +108,11 @@ function orderPageLines(lines: TextLine[], pageWidth: number): TextLine[] {
   return [...leftColumnLines, ...rightColumnLines];
 }
 
-function collectTextLines(page: number, pageWidth: number, items: unknown[]): TextLine[] {
+export function collectTextLines(page: number, pageWidth: number, items: unknown[]): TextLine[] {
   const lines: TextLine[] = [];
   let openLine: TextLine | undefined;
   let previousX = 0;
+  let previousEndX = 0;
 
   for (const item of items) {
     if (!isPdfTextItem(item)) {
@@ -116,7 +130,14 @@ function collectTextLines(page: number, pageWidth: number, items: unknown[]): Te
     const height = typeof item.height === "number" ? item.height : 0;
     const size = height > 0 ? height : transformSize;
     const fontName = typeof item.fontName === "string" ? item.fontName : undefined;
-    if (openLine !== undefined && Math.abs(openLine.y - y) < 1.5 && x >= previousX) {
+    const columnGap = Math.max(size * 4, pageWidth * 0.07);
+    const startsSeparateColumn = x - previousEndX > columnGap;
+    if (
+      openLine !== undefined &&
+      Math.abs(openLine.y - y) < 1.5 &&
+      x >= previousX &&
+      !startsSeparateColumn
+    ) {
       openLine.text = `${openLine.text} ${text}`;
       openLine.size = Math.max(openLine.size, size);
     } else {
@@ -125,6 +146,7 @@ function collectTextLines(page: number, pageWidth: number, items: unknown[]): Te
     }
 
     previousX = x;
+    previousEndX = horizontalEnd(item, x);
     if (item.hasEOL === true) {
       openLine = undefined;
     }

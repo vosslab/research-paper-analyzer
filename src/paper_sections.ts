@@ -1,15 +1,27 @@
-import type { Section, TextLine } from "./paper_report.ts";
+import type { PageReference, Section, TextLine } from "./paper_report.ts";
 
 const METHODS =
-  /^(methods?|(?:materials?|patients?|subjects?)\s+(?:and|&)\s+methods|experimental (?:procedures|methods)|procedures|online methods|methodology)$/i;
+  /^(?:methods?(?: summary)?|(?:materials?|patients?|subjects?)\s+(?:and|&)\s+methods|experimental methods|experimental(?:\s+[\p{L}\p{N}-]+){0,2}\s+procedures|procedures(?:\s+and\s+results)?|online methods|methodology)$/iu;
 const RESULTS = /^results?(?:(?: and | & )(?:discussion|conclusions?))?$/i;
 const REFERENCES = /^(references|bibliography|literature cited)$/i;
+// These are document endmatter blocks, not sections students should compare in
+// the main chart.  Match only their printed standalone headings: prose such as
+// "Figure 1 shows ..." must remain inside its surrounding research section.
+const AUXILIARY_SECTION =
+  /^(?:(?:figures?|tables?)(?:\s+(?:and|&)\s+(?:figures?|tables?))?|(?:figure|table)?\s*(?:captions?|legends?)|supplement(?:ary|al)?(?:\s+(?:materials?|information|data))?(?:\s+for\s+online\s+only)?|supporting information|appendi(?:x|ces)(?:\s+[A-Z0-9]+)?)$/i;
+const SUPPLEMENTARY_SECTION =
+  /^(?:supplement(?:ary|al)?(?:\s+(?:materials?|information|data))?(?:\s+for\s+online\s+only)?|supporting information|appendi(?:x|ces)(?:\s+[A-Z0-9]+)?)$/i;
+const SUPPLEMENT_LINK_NOTICE =
+  /\b(?:can be found|(?:is|are) available)\b.*\b(?:online|with this article|at doi)\b/i;
 const AFTER_REFERENCES =
   /^(?:acknowledg(e)?ments?|author contributions?|competing interests?|additional information|appendix(?: [A-Z0-9]+)?)[:.]?$/i;
 const OTHER_SECTIONS =
   /^(abstract|summary|introduction|background|discussion(?: and (?:future work|conclusions?))?|conclusions?(?: and (?:outlook|perspectives))?|acknowledg(e)?ments?)$/i;
 const NON_SECTION =
   /^(?:sections|contents|table of contents|key points|check for updates|review articles?|original articles?|research articles?|author contributions?|competing interests?|funding|conflicts? of interest|ethics statements?|(?:code|data) availability|supplement(?:ary|al) (?:materials?|information)|supporting information)$|^(?:(?:extended data )?(?:box|fig(?:ure)?\.?|table)\s+[\dS]|keywords?\s*:)/i;
+const CONTENTS = /^(?:table of )?contents$/i;
+const ISBN = /^ISBN(?:-1[03])?\s*:?\s*(?:97[89][ -]?)?(?:\d[ -]?){9}[\dX]\b/i;
+const ABSTRACT_SUBHEAD = /^(?:background|objectives?|aims?|methods?|results?|conclusions?)$/i;
 
 type Heading = {
   index: number;
@@ -17,6 +29,7 @@ type Heading = {
   line: TextLine;
   named: boolean;
   references: boolean;
+  auxiliary: boolean;
   runIn: boolean;
   level: number | undefined;
 };
@@ -41,11 +54,20 @@ export function countCharacters(lines: TextLine[]): number {
   return Array.from(lines.map((line) => line.text).join(" ")).length;
 }
 
+function isIsolatedNumber(line: TextLine): boolean {
+  return /^\d+$/.test(line.text);
+}
+
+function isSupplementarySection(label: string): boolean {
+  return SUPPLEMENTARY_SECTION.test(label);
+}
+
 function knownHeading(label: string): boolean {
   return (
     isMethodsHeading(label) ||
     isResultsHeading(label) ||
     REFERENCES.test(label) ||
+    AUXILIARY_SECTION.test(label) ||
     OTHER_SECTIONS.test(label)
   );
 }
@@ -80,6 +102,19 @@ function isContinuation(first: TextLine, next: TextLine | undefined): next is Te
     first.y - next.y <= first.size * 1.35 &&
     sameStyle(first, next) &&
     !knownHeading(splitNumber(next.text).label)
+  );
+}
+
+function isAuxiliaryProse(line: TextLine, previous: TextLine | undefined): boolean {
+  return (
+    line.text.endsWith(".") &&
+    previous !== undefined &&
+    previous.page === line.page &&
+    !/[.!?:]$/.test(previous.text) &&
+    sameStyle(previous, line) &&
+    Math.abs(previous.x - line.x) <= 6 &&
+    previous.y > line.y &&
+    previous.y - line.y <= line.size * 1.35
   );
 }
 
@@ -118,7 +153,7 @@ function repeatedLabels(lines: TextLine[]): Set<string> {
   return repeated;
 }
 
-function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
+function detectHeadingCandidates(lines: TextLine[], repeated: Set<string>): Heading[] {
   const headings: Heading[] = [];
   const firstPage = lines[0]?.page;
   const sidebar = lines.find((line) => line.page === firstPage && /^sections$/i.test(line.text));
@@ -132,7 +167,19 @@ function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
     const { label: rawLabel, level } = splitNumber(prefix ?? line.text);
     const label = rawLabel.replace(/[:.]$/, "");
     const named = knownHeading(label);
+    const singularMethod = /^method$/i.test(label);
+    const auxiliary = AUXILIARY_SECTION.test(label);
     const next = lines[index + 1];
+    if (
+      auxiliary &&
+      (prefix !== undefined ||
+        isAuxiliaryProse(line, lines[index - 1]) ||
+        (isSupplementarySection(label) &&
+          next?.page === line.page &&
+          SUPPLEMENT_LINK_NOTICE.test(next.text)))
+    ) {
+      continue;
+    }
     const inTableRow =
       line.fontName !== undefined &&
       next !== undefined &&
@@ -141,13 +188,35 @@ function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
       Math.abs(next.x - line.x) > line.size * 3 &&
       // In line-numbered manuscripts, the extractor can place the gutter number after the heading.
       (next.x > line.x || !/^\d+$/.test(next.text));
-    if (named && !inTableRow) {
+    const clearSingularMethod =
+      !singularMethod ||
+      (line.text === label &&
+        headingBeforeContent(
+          {
+            index,
+            label,
+            line,
+            named,
+            references: false,
+            auxiliary: false,
+            runIn: false,
+            level,
+          },
+          lines,
+        ));
+    if (
+      named &&
+      clearSingularMethod &&
+      !inTableRow &&
+      (!auxiliary || !repeated.has(line.text.toLowerCase()))
+    ) {
       headings.push({
         index,
         label,
         line,
         named,
         references: REFERENCES.test(label),
+        auxiliary,
         runIn: false,
         level,
       });
@@ -156,6 +225,7 @@ function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
     if (
       !inTableRow &&
       !repeated.has(line.text.toLowerCase()) &&
+      (!singularMethod || clearSingularMethod) &&
       !NON_SECTION.test(label) &&
       !/^box \d+$/i.test(lines[index - 1]?.text ?? "") &&
       looksLikeHeading(rawLabel)
@@ -166,6 +236,7 @@ function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
         line,
         named,
         references: false,
+        auxiliary: false,
         runIn: prefix !== undefined,
         level,
       });
@@ -174,14 +245,55 @@ function findHeadings(lines: TextLine[], repeated: Set<string>): Heading[] {
   return headings;
 }
 
-function findTopLevelHeadings(headings: Heading[], lines: TextLine[], body: TextLine[]): Heading[] {
+function removeStructuredAbstractHeadings(headings: Heading[]): Heading[] {
+  const abstract = headings.find((heading) => /^abstract$/i.test(heading.label));
+  if (abstract === undefined) {
+    return headings;
+  }
+  const namedAfterAbstract = headings.filter(
+    (heading) => heading.named && heading.index > abstract.index,
+  );
+  const firstBody = namedAfterAbstract.findIndex(
+    (heading) => heading.line.page !== abstract.line.page || !ABSTRACT_SUBHEAD.test(heading.label),
+  );
+  if (firstBody < 2) {
+    return headings;
+  }
+  const first = namedAfterAbstract[0]?.label.toLowerCase();
+  const next = namedAfterAbstract[1]?.label.toLowerCase();
+  const body = namedAfterAbstract.slice(firstBody);
+  const boundary = body[0];
+  if (
+    boundary === undefined ||
+    boundary.label.toLowerCase() !== first ||
+    first === next ||
+    !body.slice(1).some((heading) => heading.label.toLowerCase() === next)
+  ) {
+    return headings;
+  }
+  return headings.filter(
+    (heading) => heading.index <= abstract.index || heading.index >= boundary.index,
+  );
+}
+
+function selectSectionBoundaries(
+  headings: Heading[],
+  lines: TextLine[],
+  body: TextLine[],
+): Heading[] {
   const anchors = headings.filter(
-    (heading) => heading.named && !heading.references && (heading.level ?? 1) === 1,
+    (heading) =>
+      heading.named && !heading.references && !heading.auxiliary && (heading.level ?? 1) === 1,
   );
   const firstAnchor = anchors[0];
   if (firstAnchor === undefined) {
     const references = headings.find((heading) => heading.references);
-    return references === undefined ? [] : [references];
+    return references === undefined
+      ? []
+      : headings.filter(
+          (heading) =>
+            heading.references || (heading.auxiliary && heading.index > references.index),
+        );
   }
   const styles = anchors.filter(
     (anchor) =>
@@ -191,11 +303,22 @@ function findTopLevelHeadings(headings: Heading[], lines: TextLine[], body: Text
   const hasMethods = anchors.some((heading) => isMethodsHeading(heading.label));
   const result: Heading[] = [];
   const seen = new Set<string>();
+  let foundReferences = false;
   for (const heading of headings) {
     if (heading.references && heading.index < firstAnchor.index) {
       continue;
     }
+    if (foundReferences && !heading.auxiliary) {
+      continue;
+    }
     const parent = result[result.length - 1];
+    if (
+      parent?.auxiliary &&
+      (!heading.named ||
+        (isSupplementarySection(parent.label) && !heading.auxiliary && !heading.references))
+    ) {
+      continue;
+    }
     const insideResearchSection =
       parent !== undefined &&
       (/^(abstract|summary)$/i.test(parent.label) ||
@@ -204,7 +327,7 @@ function findTopLevelHeadings(headings: Heading[], lines: TextLine[], body: Text
     const numberedPeer = parent?.named === true && parent.level === 1 && heading.level === 1;
     const isTopLevel =
       (heading.level ?? 1) === 1 &&
-      (heading.named ||
+      ((heading.named && (!heading.auxiliary || heading.index >= firstAnchor.index)) ||
         (!heading.runIn &&
           headingBeforeContent(heading, lines) &&
           (!insideResearchSection || numberedPeer) &&
@@ -220,10 +343,104 @@ function findTopLevelHeadings(headings: Heading[], lines: TextLine[], body: Text
       seen.add(label);
     }
     if (isTopLevel && heading.references) {
-      break;
+      foundReferences = true;
     }
   }
   return result;
+}
+
+function findBookOutline(lines: TextLine[]): PageReference | undefined {
+  const contents = lines.find((line) => CONTENTS.test(line.text));
+  if (contents === undefined) {
+    return undefined;
+  }
+  const publication = lines.find((line) => line.page <= contents.page && ISBN.test(line.text));
+  return publication === undefined ? undefined : { label: contents.text, page: contents.page };
+}
+
+type NumberedEntry = {
+  index: number;
+  number: number;
+  text: string;
+};
+
+function numberedEntry(lines: TextLine[], index: number): NumberedEntry | undefined {
+  const line = lines[index];
+  if (line === undefined) {
+    return undefined;
+  }
+  const inline = line.text.match(/^(\d+)[.)]?\s+(.+)$/);
+  if (inline?.[1] !== undefined && inline[2] !== undefined) {
+    return { index, number: Number.parseInt(inline[1], 10), text: inline[2] };
+  }
+  if (!isIsolatedNumber(line)) {
+    return undefined;
+  }
+  const next = lines[index + 1];
+  if (next === undefined || next.page > line.page + 1 || next.text.length === 0) {
+    return undefined;
+  }
+  return { index, number: Number.parseInt(line.text, 10), text: next.text };
+}
+
+function looksLikeCitation(value: string): boolean {
+  return (
+    /\b(?:18|19|20)\d{2}[a-z]?\b/i.test(value) ||
+    /\b\p{Lu}[\p{L}'-]{2,},?\s+(?:(?:\p{Lu}\.)\s*){1,3}/u.test(value) ||
+    /\b(?:(?:\p{Lu}\.)\s*){1,3}\p{Lu}[\p{L}'-]{2,}/u.test(value)
+  );
+}
+
+function inferredReferenceHeading(lines: TextLine[], topLevel: Heading[]): Heading | undefined {
+  const firstResearchHeading = topLevel.find(
+    (heading) => !heading.references && !heading.auxiliary,
+  );
+  const afterIndex = firstResearchHeading?.index ?? -1;
+  const firstAuxiliaryIndex = topLevel.find(
+    (heading) => heading.auxiliary && heading.index > afterIndex,
+  )?.index;
+  const searchEnd = firstAuxiliaryIndex ?? lines.length;
+  for (let index = afterIndex + 1; index < searchEnd; index += 1) {
+    const first = numberedEntry(lines, index);
+    if (first === undefined || first.number !== 1) {
+      continue;
+    }
+    const entries = [first];
+    for (
+      let candidateIndex = index + 1;
+      candidateIndex < Math.min(searchEnd, index + 40);
+      candidateIndex += 1
+    ) {
+      const candidate = numberedEntry(lines, candidateIndex);
+      if (candidate !== undefined && candidate.number === entries[entries.length - 1]!.number + 1) {
+        entries.push(candidate);
+        if (entries.length === 3) {
+          break;
+        }
+      }
+    }
+    if (
+      entries.length !== 3 ||
+      entries.filter((entry) => looksLikeCitation(entry.text)).length < 2
+    ) {
+      continue;
+    }
+    const line = lines[index];
+    if (line === undefined) {
+      continue;
+    }
+    return {
+      index,
+      label: "References (inferred)",
+      line,
+      named: true,
+      references: true,
+      auxiliary: false,
+      runIn: false,
+      level: 1,
+    };
+  }
+  return undefined;
 }
 
 function distinctiveStyle(line: TextLine, body: TextLine[]): boolean {
@@ -301,44 +518,86 @@ function subsectionLabels(
   return subsections;
 }
 
-export function findSections(lines: TextLine[]): { sections: Section[]; references?: Section } {
+export function findSections(lines: TextLine[]): {
+  sections: Section[];
+  references?: Section;
+  auxiliarySections: Section[];
+  supplementaryLineIndexes: Set<number>;
+  bookOutline?: PageReference;
+} {
   const repeated = repeatedLabels(lines);
-  const headings = findHeadings(lines, repeated);
+  const headings = removeStructuredAbstractHeadings(detectHeadingCandidates(lines, repeated));
+  // Review the whole outline before assigning character counts to any section.
+  // An ISBN followed by a contents page describes a book's chapter structure.
+  const bookOutline = findBookOutline(lines);
+  if (bookOutline !== undefined) {
+    return {
+      sections: [],
+      auxiliarySections: [],
+      supplementaryLineIndexes: new Set(),
+      bookOutline,
+    };
+  }
   const body = lines.filter((line) => line.text.length >= 38);
-  const topLevel = findTopLevelHeadings(headings, lines, body);
+  const selectedTopLevel = selectSectionBoundaries(headings, lines, body);
+  const hasPrintedReferences = selectedTopLevel.some((heading) => heading.references);
+  const inferredReferences = hasPrintedReferences
+    ? undefined
+    : inferredReferenceHeading(lines, selectedTopLevel);
+  const topLevel =
+    inferredReferences === undefined
+      ? selectedTopLevel
+      : [...selectedTopLevel, inferredReferences].sort(
+          (first, second) => first.index - second.index,
+        );
   const omittedPages = captionOnlyPages(lines, topLevel);
   const sections: Section[] = [];
+  const auxiliarySections: Section[] = [];
+  const supplementaryLineIndexes = new Set<number>();
   let references: Section | undefined;
   for (const [index, heading] of topLevel.entries()) {
     const next = topLevel[index + 1];
-    const afterReferences = heading.references
-      ? lines.findIndex(
-          (line, lineIndex) => lineIndex > heading.index && AFTER_REFERENCES.test(line.text),
-        )
-      : -1;
-    const endIndex = afterReferences === -1 ? (next?.index ?? lines.length) : afterReferences;
+    const afterReferences =
+      heading.references || heading.auxiliary
+        ? lines.findIndex(
+            (line, lineIndex) => lineIndex > heading.index && AFTER_REFERENCES.test(line.text),
+          )
+        : -1;
+    const endIndex = Math.min(
+      next?.index ?? lines.length,
+      afterReferences === -1 ? lines.length : afterReferences,
+    );
     const content = lines
       .slice(heading.index, endIndex)
       .filter(
         (line) =>
           line === heading.line ||
-          (!omittedPages.has(line.page) && !repeated.has(line.text.toLowerCase())),
+          ((heading.auxiliary || !omittedPages.has(line.page)) &&
+            !repeated.has(line.text.toLowerCase())),
       );
+    const substantiveContent = content.filter((line) => !isIsolatedNumber(line));
     const section: Section = {
       heading: withContinuation(heading, lines),
       page: heading.line.page,
-      endPage: content[content.length - 1]?.page ?? heading.line.page,
+      endPage: substantiveContent[substantiveContent.length - 1]?.page ?? heading.line.page,
       characters: countCharacters(content),
       subsections:
-        heading.references || /^(abstract|summary)$/i.test(heading.label)
+        heading.references || heading.auxiliary || /^(abstract|summary)$/i.test(heading.label)
           ? []
           : subsectionLabels(lines, headings, heading, endIndex, omittedPages, body),
     };
     if (heading.references) {
       references = section;
+    } else if (heading.auxiliary) {
+      auxiliarySections.push(section);
+      if (isSupplementarySection(heading.label)) {
+        for (let lineIndex = heading.index; lineIndex < endIndex; lineIndex += 1) {
+          supplementaryLineIndexes.add(lineIndex);
+        }
+      }
     } else {
       sections.push(section);
     }
   }
-  return { sections, references };
+  return { sections, references, auxiliarySections, supplementaryLineIndexes };
 }

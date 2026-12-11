@@ -38,12 +38,18 @@ export type CorrespondingAuthor = {
   affiliation?: string;
 };
 
+export type AffiliationLocation = {
+  label: string;
+  source: "corresponding-author" | "affiliation-country" | "affiliation-region";
+};
+
 export type ArticleType =
   | "Research article"
   | "Likely research article"
   | "Review"
   | "Letter / correspondence"
   | "Thesis / dissertation"
+  | "Book"
   | "Other"
   | "Undetermined";
 
@@ -60,11 +66,13 @@ export type PaperReport = {
   textlessPages: number[];
   totalCharacters: number;
   sections: Section[];
+  auxiliarySections?: Section[];
   references?: Section;
   figures: PageReference[];
   tables: PageReference[];
   correspondingAuthors: CorrespondingAuthor[];
   affiliationCountries: string[];
+  affiliationLocation?: AffiliationLocation;
   studySites: string[];
   studySiteEvidence: PageReference[];
   originalDataEvidence?: PageReference;

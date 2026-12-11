@@ -12,6 +12,10 @@ export function renderReport(
 function createReport(report: PaperReport, metric?: JournalMetric): HTMLElement {
   const reportElement = createElement("article", "report");
   reportElement.dataset.testid = "paper-report";
+  if (isImageOnlyReport(report)) {
+    reportElement.append(createImageOnlySummary(report));
+    return reportElement;
+  }
   reportElement.append(
     createCitation(report, metric),
     createStats(report),
@@ -21,6 +25,25 @@ function createReport(report: PaperReport, metric?: JournalMetric): HTMLElement 
     createDetails(report, metric),
   );
   return reportElement;
+}
+
+function isImageOnlyReport(report: PaperReport): boolean {
+  return report.textlessPages.length === report.pageCount;
+}
+
+function createImageOnlySummary(report: PaperReport): HTMLElement {
+  const summary = createElement("section", "section-chart");
+  summary.setAttribute("aria-label", "PDF scan summary");
+  summary.append(
+    createTextElement("h2", "", "No selectable text detected"),
+    createStat("Pages", report.pageCount.toString()),
+    createTextElement(
+      "p",
+      "reference-line",
+      `Partial: text was not extracted from ${report.textlessPages.length} page${pluralSuffix(report.textlessPages.length)}. A text-readable copy is needed for a paper summary.`,
+    ),
+  );
+  return summary;
 }
 
 function createCitation(report: PaperReport, metric?: JournalMetric): HTMLElement {
@@ -79,12 +102,28 @@ function createStats(report: PaperReport): HTMLElement {
   const figures = formatCaptionCount(report.figures.length, report.textlessPages.length > 0);
   const tables = formatCaptionCount(report.tables.length, report.textlessPages.length > 0);
   stats.append(
-    createStat("Article type", report.articleType),
+    createArticleTypeStat(report),
     createStat("Pages", report.pageCount.toString()),
     createStat("Main figures", figures),
     createStat("Main tables", tables),
   );
   return stats;
+}
+
+function createArticleTypeStat(report: PaperReport): HTMLElement {
+  const inferred = report.articleType === "Likely research article";
+  const value = inferred ? "Research candidate" : report.articleType;
+  const stat = createElement("div", "stat");
+  stat.dataset.articleType = report.articleType;
+  stat.setAttribute("aria-label", `Article type: ${value}`);
+  stat.append(
+    createTextElement("span", "stat-label", "Article type"),
+    createTextElement("span", "stat-value", value),
+  );
+  if (inferred) {
+    stat.append(createTextElement("span", "detail-muted", "Methods + Results"));
+  }
+  return stat;
 }
 
 function createStat(label: string, value: string): HTMLElement {
@@ -125,11 +164,14 @@ function createSectionChart(report: PaperReport): HTMLElement {
   }
 
   if (report.references !== undefined) {
+    const inferred = report.references.heading === "References (inferred)";
     chart.append(
       createTextElement(
         "p",
         "reference-line",
-        `References: ${formatNumber(report.references.characters)} characters`,
+        `References: ${formatNumber(report.references.characters)} characters${
+          inferred ? " (inferred boundary)" : ""
+        }`,
       ),
     );
   }
@@ -170,18 +212,14 @@ function createAuthorLines(report: PaperReport): HTMLElement {
   const authors = createElement("section");
   authors.setAttribute("aria-label", "Authors and locations");
   const corresponding = report.correspondingAuthors.map(getAuthorName);
-  const correspondingText = corresponding.length > 0 ? corresponding.join(", ") : "Not detected";
-  const countries =
-    report.affiliationCountries.length > 0
-      ? report.affiliationCountries.join(", ")
-      : "Not detected";
+  const correspondingText = formatCorrespondingAuthors(corresponding);
   authors.append(
     createTextElement(
       "p",
       "info-line",
       `Corresponding author${pluralSuffix(corresponding.length)}: ${correspondingText}`,
     ),
-    createTextElement("p", "info-line", `Affiliation countries: ${countries}`),
+    createTextElement("p", "info-line", formatAffiliationLocation(report)),
   );
   if (report.studySites.length > 0) {
     authors.append(
@@ -245,11 +283,21 @@ function createSectionDetails(report: PaperReport): HTMLElement {
     list.append(entry);
   }
   if (report.references !== undefined) {
+    const inferred = report.references.heading === "References (inferred)";
     list.append(
       createTextElement(
         "li",
         "",
-        `References, pages ${formatPageRange(report.references.page, report.references.endPage)}`,
+        `References${inferred ? " (inferred boundary)" : ""}, pages ${formatPageRange(report.references.page, report.references.endPage)}`,
+      ),
+    );
+  }
+  for (const item of report.auxiliarySections ?? []) {
+    list.append(
+      createTextElement(
+        "li",
+        "detail-muted",
+        `Outside the chart: ${item.heading}, pages ${formatPageRange(item.page, item.endPage)}, ${formatNumber(item.characters)} characters`,
       ),
     );
   }
@@ -278,6 +326,15 @@ function createCaptionDetails(
 function createAuthorDetails(report: PaperReport): HTMLElement {
   const section = createDetailSection("Corresponding-author notes and locations");
   const list = createElement("ul", "detail-list");
+  if (report.affiliationCountries.length > 0) {
+    list.append(
+      createTextElement(
+        "li",
+        "",
+        `Affiliation countries: ${report.affiliationCountries.join(", ")}`,
+      ),
+    );
+  }
   for (const author of report.correspondingAuthors) {
     const affiliation = author.affiliation === undefined ? "" : `, ${author.affiliation}`;
     list.append(
@@ -410,6 +467,32 @@ function sumCharacters(sections: Section[]): number {
 
 function getAuthorName(author: { name: string }): string {
   return author.name;
+}
+
+function formatCorrespondingAuthors(authors: string[]): string {
+  if (authors.length === 0) {
+    return "Not detected";
+  }
+  if (authors.length === 1) {
+    return authors[0] ?? "Not detected";
+  }
+  return `${authors[0] ?? "Not detected"} and ${authors.length - 1} more`;
+}
+
+function formatAffiliationLocation(report: PaperReport): string {
+  const location = report.affiliationLocation;
+  if (location === undefined) {
+    return "Affiliation location: Not detected";
+  }
+
+  switch (location.source) {
+    case "corresponding-author":
+      return `Corresponding author location: ${location.label}`;
+    case "affiliation-country":
+      return `Most common affiliation country: ${location.label}`;
+    case "affiliation-region":
+      return `Most common affiliation region: ${location.label}`;
+  }
 }
 
 function formatNumber(value: number): string {

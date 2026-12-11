@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { makePaperPdf } from "./pdf_fixture";
+import { makeImageOnlyPdf, makePaperPdf } from "./pdf_fixture";
 
 test("summarizes a local PDF, keeps supporting evidence closed, and replaces the report", async ({
   page,
@@ -50,7 +50,7 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await input.setInputFiles({
     name: "first-paper.pdf",
     mimeType: "application/pdf",
-    buffer: makePaperPdf("First synthetic research paper"),
+    buffer: makePaperPdf("First synthetic research paper", "Figure 1", false),
   });
   await page.getByRole("button", { name: "Analyze PDF" }).click();
 
@@ -64,7 +64,10 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
     report.getByRole("heading", { name: "First synthetic research paper" }),
   ).toBeVisible();
   await expect(report).toContainText("Journal of Browser Biology | 2026");
-  await expect(report.getByLabel(/^Article type:/)).toBeVisible();
+  const articleType = report.getByLabel(/^Article type:/);
+  await expect(articleType).toContainText("Research candidate");
+  await expect(articleType).toContainText("Methods + Results");
+  await expect(articleType).toHaveAttribute("data-article-type", "Likely research article");
   await expect(report.getByLabel("Pages: 1")).toBeVisible();
   await expect(report.getByLabel("Main figures: 1")).toBeVisible();
   await expect(report.getByLabel("Main tables: 1")).toBeVisible();
@@ -74,6 +77,10 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await expect(sectionChart).not.toContainText("Measurement procedures");
   await expect(sectionChart).toContainText("References:");
   await expect(sectionChart.getByRole("list")).not.toContainText("REFERENCES");
+  const authorSummary = report.getByLabel("Authors and locations");
+  await expect(authorSummary).toContainText("Corresponding author: Ada Lovelace");
+  await expect(authorSummary).toContainText("Corresponding author location: Canada");
+  await expect(authorSummary).not.toContainText("Affiliation countries:");
 
   const details = report.locator("details");
   await expect(details).not.toHaveAttribute("open", "");
@@ -83,6 +90,7 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await expect(details).toHaveAttribute("open", "");
   await expect(details.getByText("Measurement procedures, page 1")).toBeVisible();
   await expect(details).toContainText("Figure 1, page 1");
+  await expect(details).toContainText("Affiliation countries: Canada (North America)");
   await expect(
     details.getByRole("link", { name: /Check citation in PubMed \(DOI:/ }),
   ).toHaveAttribute("href", /pubmed\.ncbi\.nlm\.nih\.gov/);
@@ -110,4 +118,33 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
     report.getByRole("heading", { name: "Replacement synthetic research paper" }),
   ).toBeVisible();
   await expect(report).not.toContainText("First synthetic research paper");
+  await expect(report.getByLabel(/^Article type:/)).toHaveAttribute(
+    "data-article-type",
+    "Research article",
+  );
+});
+
+test("reports the PDF page count when an image-only scan has no selectable text", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const input = page.getByLabel("Research-paper PDF");
+  await input.setInputFiles({
+    name: "image-only.pdf",
+    mimeType: "application/pdf",
+    buffer: makeImageOnlyPdf(),
+  });
+  await page.getByRole("button", { name: "Analyze PDF" }).click();
+
+  const report = page.getByTestId("paper-report");
+  await expect(report).toBeVisible();
+  await expect(report.getByLabel("Pages: 1")).toBeVisible();
+  await expect(report).toContainText("Partial: text was not extracted from 1 page.");
+  await expect(report.getByLabel(/^Article type:/)).toHaveCount(0);
+  await expect(report.getByLabel(/^Main figures:/)).toHaveCount(0);
+  await expect(report.getByRole("region", { name: "Section sizes" })).toHaveCount(0);
+  await expect(report.getByLabel("Authors and locations")).toHaveCount(0);
+  await expect(page.locator("#analysis-status")).toHaveText(
+    "No selectable text was found. Showing the PDF page count; choose a text-readable copy for a paper summary.",
+  );
 });

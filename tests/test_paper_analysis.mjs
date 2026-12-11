@@ -70,6 +70,54 @@ test("does not count a continued caption on a later page twice", () => {
   assert.deepEqual(report.figures, [{ label: "Figure 1", page: 1 }]);
 });
 
+test("joins a split caption label and does not count figure panels separately", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Table"),
+      line(1, "1"),
+      line(1, "Figure 2. Caption for the whole figure."),
+      line(1, "Fig. 2A Detailed view in panel A."),
+      line(1, "Fig. 2B Detailed view in panel B."),
+    ]),
+  );
+
+  assert.deepEqual(report.tables, [{ label: "Table 1", page: 1 }]);
+  assert.deepEqual(report.figures, [{ label: "Figure 2", page: 1 }]);
+});
+
+test("counts standalone and Roman-numeral table captions without counting table callouts", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Table 1"),
+      line(2, "TableII. Statistics of combined values"),
+      line(2, "Table 3, column 1, gives the raw values."),
+      line(2, "Table IV shows the counts from the experiment."),
+      line(2, "Figure 2 shows the measured response."),
+      line(3, "Table S1. Supplementary measurements"),
+    ]),
+  );
+
+  assert.deepEqual(report.tables, [
+    { label: "Table 1", page: 1 },
+    { label: "Table II", page: 2 },
+  ]);
+});
+
+test("does not include captions after an appended supplement heading", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Results", 14),
+      line(1, "Figure 1. Main article result."),
+      line(2, "Supplementary Materials", 14),
+      line(2, "Figure 1. Supplementary result."),
+      line(2, "Table 1: Supplementary measurements"),
+    ]),
+  );
+
+  assert.deepEqual(report.figures, [{ label: "Figure 1", page: 1 }]);
+  assert.deepEqual(report.tables, []);
+});
+
 test("keeps real first-page sections outside a Sections sidebar", () => {
   const report = analyzePaper(
     makePdf([
@@ -193,6 +241,34 @@ test("identifies a thesis from the title page even when it has research sections
   assert.equal(report.articleTypeEvidence?.page, 1);
 });
 
+test("recognizes explicit original-research publisher labels", () => {
+  for (const label of ["Original Research Article", "TYPE Brief Research Report"]) {
+    const report = analyzePaper(makePdf([line(1, label, 14)]));
+    assert.equal(report.articleType, "Research article");
+  }
+});
+
+test("uses the whole outline to leave book chapters out of an article chart", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Collected Studies of Biological Measurement", 20),
+      line(2, "ISBN: 978-1-2345-6789-7"),
+      line(3, "Contents", 16),
+      line(3, "Chapter One", 14),
+      line(3, "Chapter Two", 14),
+      line(4, "Introduction", 16),
+      line(4, "Methods", 16),
+      line(4, "Results", 16),
+      line(4, "Figure 1. Measurements from the first experiment."),
+    ]),
+  );
+
+  assert.equal(report.articleType, "Book");
+  assert.equal(report.articleTypeEvidence?.page, 3);
+  assert.deepEqual(report.sections, []);
+  assert.deepEqual(report.figures, [{ label: "Figure 1", page: 4 }]);
+});
+
 test("leaves type unresolved when Methods and Results appear in a document with a paginated contents list", () => {
   const report = analyzePaper(
     makePdf([
@@ -222,6 +298,10 @@ test("keeps article format, affiliations, and stated study site as separate fact
 
   assert.equal(report.articleType, "Review");
   assert.deepEqual(report.affiliationCountries, ["Canada (North America)"]);
+  assert.deepEqual(report.affiliationLocation, {
+    label: "Canada",
+    source: "affiliation-country",
+  });
   assert.deepEqual(report.studySites, ["China (Asia)"]);
   assert.deepEqual(report.correspondingAuthors, [{ name: "Alex Smith", page: 1 }]);
 });
@@ -257,4 +337,136 @@ test("follows a corresponding-author star and a uniquely matching email surname"
     { name: "Qiao Zhou", page: 1 },
     { name: "Anne Grapin-Botton", page: 1 },
   ]);
+});
+
+test("uses a country printed in the named corresponding-author address", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Correspondence: Ada Lovelace, Department of Biology, Toronto, Canada"),
+      line(1, "Department of Biology, Toronto, Canada"),
+    ]),
+  );
+
+  assert.deepEqual(report.affiliationLocation, {
+    label: "Canada",
+    source: "corresponding-author",
+  });
+});
+
+test("follows wrapped correspondence notes with accented and hyphenated names", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Correspondence to Gotthold Fläschner (g@example.edu), Jonas Ries"),
+      line(1, "23"),
+      line(1, "(j@example.edu), Ion Andreu (i@example.edu) or Pere Roca - Cusachs"),
+      line(1, "24"),
+      line(1, "(p@example.edu)."),
+    ]),
+  );
+
+  assert.deepEqual(report.correspondingAuthors, [
+    { name: "Gotthold Fläschner", page: 1 },
+    { name: "Jonas Ries", page: 1 },
+    { name: "Ion Andreu", page: 1 },
+    { name: "Pere Roca-Cusachs", page: 1 },
+  ]);
+});
+
+test("finds a named author beside a corresponding-author email note", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Max L. Nibert", 12),
+      line(1, "* Corresponding author. E-mail: mnibert@example.edu", 10),
+    ]),
+  );
+
+  assert.deepEqual(report.correspondingAuthors, [{ name: "Max L. Nibert", page: 1 }]);
+});
+
+test("resolves correspondence initials to an unambiguous byline name", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Michael Yeager", 12),
+      line(1, "Correspondence and requests for materials should be addressed to M.Y."),
+      line(1, "yeager@example.edu"),
+    ]),
+  );
+
+  assert.deepEqual(report.correspondingAuthors, [{ name: "Michael Yeager", page: 1 }]);
+});
+
+test("resolves abbreviated correspondence names after an email address", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Satya P. Mallick", 12),
+      line(1, "Corresponding author. Department of Biology"),
+      line(1, "E-mail address: spmallick@example.edu"),
+      line(1, "(S.P. Mallick)."),
+    ]),
+  );
+
+  assert.deepEqual(report.correspondingAuthors, [{ name: "Satya P. Mallick", page: 1 }]);
+});
+
+test("does not assign a corresponding author from an ordinary email", () => {
+  const report = analyzePaper(makePdf([line(1, "Alex Smith alex@example.edu", 12)]));
+
+  assert.deepEqual(report.correspondingAuthors, []);
+});
+
+test("uses the modal country from distinct wrapped affiliation entries", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "1. Institute of Biology, Barcelona,"),
+      line(1, "1"),
+      line(1, "Spain."),
+      line(1, "2. University of Biology, Madrid, Spain."),
+      line(1, "3. University of Biology, Berlin, Germany."),
+    ]),
+  );
+
+  assert.deepEqual(report.affiliationLocation, {
+    label: "Spain",
+    source: "affiliation-country",
+  });
+});
+
+test("uses a modal region when country votes tie across Europe and Asia", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Department of Biology, Vienna, Austria"),
+      line(1, "Department of Biology, Berlin, Germany"),
+      line(1, "Department of Biology, Jerusalem, Israel"),
+      line(1, "Department of Biology, Madrid, Spain"),
+      line(1, "Department of Biology, Solna, Sweden"),
+    ]),
+  );
+
+  assert.deepEqual(report.affiliationLocation, {
+    label: "Europe",
+    source: "affiliation-region",
+  });
+});
+
+test("omits a location when affiliation countries and regions remain tied", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Department of Biology, Vienna, Austria"),
+      line(1, "Department of Biology, Jerusalem, Israel"),
+    ]),
+  );
+
+  assert.equal(report.affiliationLocation, undefined);
+});
+
+test("recognizes vertical-bar figure and table caption delimiters", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Fig. 3| Measurements across conditions"),
+      line(1, "Table 4| Measurements by group"),
+    ]),
+  );
+
+  assert.deepEqual(report.figures, [{ label: "Figure 3", page: 1 }]);
+  assert.deepEqual(report.tables, [{ label: "Table 4", page: 1 }]);
 });

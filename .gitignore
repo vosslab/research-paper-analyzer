@@ -25,3 +25,4 @@ _temp*.?*
 /dist/
 /test-results/
 /playwright-report/
+/research_paper_corpus.txt
