@@ -401,29 +401,17 @@ async function analyzeFile(page, file, index, pageErrors) {
     await page.getByRole("button", { name: "Analyze PDF" }).click();
     await page.waitForFunction(
       () => {
-        const status = document.querySelector("#analysis-status")?.textContent?.trim() ?? "";
-        return status.length > 0 && !/^(Reading|Summarizing)\b/.test(status);
+        const element = document.querySelector("#analysis-status");
+        const status = element?.textContent?.trim() ?? "";
+        return (
+          status.length > 0 &&
+          !/^(Reading|Summarizing)\b/.test(status) &&
+          !element?.hasAttribute("data-catalog-pending")
+        );
       },
       undefined,
       { timeout: ANALYSIS_TIMEOUT_MS },
     );
-    const shouldAwaitMetric = await page.evaluate(() => {
-      const journal = document.querySelector(".journal-line")?.textContent?.trim() ?? "";
-      const metric =
-        document.querySelector('[data-testid="journal-metric"]')?.textContent?.trim() ?? "";
-      return journal !== "" && !/Journal not detected/i.test(journal) && metric === "";
-    });
-    if (shouldAwaitMetric) {
-      await page
-        .waitForFunction(
-          () =>
-            (document.querySelector('[data-testid="journal-metric"]')?.textContent?.trim() ??
-              "") !== "",
-          undefined,
-          { timeout: 250 },
-        )
-        .catch(() => undefined);
-    }
     const view = await page.evaluate(summaryFromPage);
     return resultFromView(index, file, view, pageErrors, elapsedMs(startedAt));
   } catch (error) {

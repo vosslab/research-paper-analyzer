@@ -1,9 +1,11 @@
 # Detection metrics
 
-This report compares the 847-PDF page-count catalog, a frozen 15-PDF development
-sample, a six-PDF blind holdout, and a broader independent source-label check.
-The holdout contains five assessable articles and one out-of-scope book. Labels,
-raw results, source evidence, and PDF paths remain local.
+Use the corrected benchmark for corpus-wide detector comparisons. [corrected_metrics.md](corrected_metrics.md)
+
+This historical report records the 847-PDF page-count check, a frozen 15-PDF development sample,
+and a six-PDF blind holdout. The holdout contains five assessable articles and one out-of-scope
+book. Those checks use separate reference sets. The broad Luna v1 table records invalid scores
+from misassigned source labels. Labels, raw results, source evidence, and PDF paths remain local.
 
 ## Definitions
 
@@ -80,14 +82,12 @@ of Richard M. Jackson, and David M. Rekosh was missed. Identity correctness is
 1/3. The app emitted one correct identity out of two nonempty values. No detector
 tuning used these holdout labels.
 
-## Broader source-label check
+## Superseded Luna v1 scores
 
-An independent 847-row source-label set was scored against the preserved
-baseline bundle and final bundle with the same labels. The committed
-[benchmark metadata](benchmark_luna_v1.json) records the matching label hash
-and provenance. Coverage is 600 figure counts, 570 table counts, 670 Methods,
-695 bibliography, 760 supplement, and 682 corresponding-author labels.
-The labels were independently agent-reviewed and have uneven field coverage.
+The two frozen builds were scored against the same 847-row label set. A later source alignment
+audit found labels copied from a different group of PDFs and another cluster of wrong-source
+assignments. The table records the original invalid scores. See the source alignment findings
+in [full_corpus_metrics.md](full_corpus_metrics.md).
 
 | Detection | Baseline precision | Final precision | Baseline recall | Final recall |
 | --- | ---: | ---: | ---: | ---: |
@@ -100,40 +100,32 @@ The labels were independently agent-reviewed and have uneven field coverage.
 | Supplement block | 13.5% | 17.9% | 20.8% | 29.2% |
 | Corresponding-author designation | 85.5% | 94.9% | 34.4% | 54.5% |
 
-Methods recall declines 1.8 percentage points while precision rises 1.1 points.
-Table-presence recall rises 28.2 points with a 3.1-point precision decline.
-The detector emitted 39 supplement positives, seven confirmed by the broad
-labels. These labels do not establish ground truth for every PDF fact.
+## Rerun the independent checks
 
-## Reproduce
+Use the private reference files from the same manifest. Running the current build produces a new
+comparison for the page counts and small samples. The archived scores used the bundle above.
 
 ```sh
 ./build_github_pages.sh
 node devel/run_paper_corpus.mjs research_paper_corpus.txt \
-  output_review/corpus_847/raw_results.json
+  output_review/local_corpus/raw_results.json
 node devel/count_corpus_pdf_pages.mjs research_paper_corpus.txt \
-  output_review/corpus_847/page_reference.json
+  output_review/local_corpus/page_reference.json
 node devel/compare_paper_source_checks.mjs \
-  output_review/corpus_847/raw_results.json \
+  output_review/local_corpus/raw_results.json \
   output_review/corpus_847/source_checks.json \
-  output_review/corpus_847/source_check_comparison.json
+  output_review/local_corpus/source_check_comparison.json
 node devel/evaluate_paper_corpus.mjs \
-  output_review/corpus_847/raw_results.json \
-  output_review/corpus_847/source_check_comparison.json \
-  output_review/corpus_847/page_reference.json \
-  output_review/corpus_847/evaluation.json \
+  output_review/local_corpus/raw_results.json \
+  output_review/local_corpus/source_check_comparison.json \
+  output_review/local_corpus/page_reference.json \
+  output_review/local_corpus/evaluation.json \
   output_review/corpus_847/metric_labels_a.json \
   output_review/corpus_847/metric_labels_b.json \
   output_review/corpus_847/metric_labels_c.json
 node devel/evaluate_paper_corpus.mjs --structural-only \
-  output_review/corpus_847/raw_results.json \
-  output_review/corpus_847/blind_structural_evaluation.json \
+  output_review/local_corpus/raw_results.json \
+  output_review/local_corpus/blind_structural_evaluation.json \
   output_review/corpus_847/blind_check_a.json \
   output_review/corpus_847/blind_check_b.json
-node devel/evaluate_full_paper_corpus.mjs \
-  research_paper_corpus.txt \
-  output_review/corpus_847/raw_results.json \
-  output_review/corpus_847/page_reference.json \
-  output_review/corpus_847/full_luna/reviewed_labels \
-  output_review/corpus_847/final_detector_scores/final
 ```

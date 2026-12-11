@@ -1,9 +1,20 @@
-# Full-corpus detection metrics
+# Historical Luna v1 metrics
 
-This report compares two frozen Paper Snapshot builds using Luna agent-reviewed source labels for
-this 847-PDF collection. Treat the scores as a diagnostic reference for this corpus, and check
-source examples before applying conclusions elsewhere. Keep the earlier [15-PDF sample](metrics.md)
-separate.
+Use the corrected benchmark for corpus-wide detector comparisons. [corrected_metrics.md](corrected_metrics.md)
+
+The Luna v1 source labels include records assigned to the wrong PDFs. The tables preserve the
+historical results for two frozen Paper Snapshot builds. Those broad source-label scores are
+invalid for accuracy estimates and build comparisons. The separate Poppler page-count check and
+independently labeled small samples are recorded in [metrics.md](metrics.md).
+
+## Source alignment findings
+
+A later audit verified the manifest order and text packets against all 847 PDFs. In rows 341-374,
+the 32 determinate titles duplicated titles from an earlier group, and the other two rows contained
+unrelated source descriptions. In rows 789-794, the audit found consecutive wrong-source assignments
+and additional label errors within the cluster. It also found isolated title errors elsewhere in
+the corpus. A matching manifest hash and ordered row IDs established which PDFs should have been
+reviewed. Comparing the labels with evidence from the PDFs exposed the incorrect assignments.
 
 ## Run provenance
 
@@ -17,12 +28,10 @@ Both immutable snapshots contain 847 ordered results and share manifest SHA-256
 not a claim about the moving `dist/` directory or deployed site. The ordered source-label files
 have SHA-256 `8a6ddc1b8e73b235967ecc4f2be4a7521130e1ffc93fb0e1df7e7b5831496be5`.
 
-Reviewers labeled from source PDFs, with Poppler text packets as navigation aids; they did not use
-app predictions. One shard was exposed to app output during an initial pass and was independently
-replaced before scoring. Reviewers marked unknowns rather than guessing. Across 52 exact-byte
-duplicate groups, 42 conflicting determinate field/group decisions were masked as unknown before
-scoring. These masked values are excluded from the affected field's denominator. Some source PDFs
-were scans or had incomplete text; source reviewers could not establish every value in every file.
+The label review used PDFs and Poppler packets. One shard exposed to app output during an initial
+pass was independently replaced before scoring. Across 52 exact-byte duplicate groups, the review
+masked 42 conflicting field/group decisions as unknown. The affected field denominators exclude
+those values. Some source PDFs were scans or had incomplete text, which limited the review.
 
 ## Binary detection results
 
@@ -72,10 +81,8 @@ of app values returned. MAE (mean absolute error) applies to counts and uses onl
 | Main table count | Baseline | 404 / 20 / 146 | 570 / 277 | 550 | 73.5% | 70.9% | N/A | 0.67 |
 | Main table count | Later captured build | 404 / 20 / 146 | 570 / 277 | 550 | 73.5% | 70.9% | N/A | 0.67 |
 
-The evaluator also has a narrower article-type comparison with 48 determinate records from the
-cross-field source comparison. The all-category Luna check above uses 175 source-labeled type values
-and is the more useful type-coverage measure. The shipped app's article type remains uncertain for
-most PDFs; the exact-check precision here does not make the returned label more complete.
+The historical all-category Luna comparison used 175 source-labeled type values. The evaluator also
+reported a narrower article-type comparison with 48 determinate source records.
 
 ## Heading recall
 
@@ -88,45 +95,8 @@ only, and its denominator is heading examples rather than papers.
 | Baseline | 1,529 | 1,036 / 493 | 67.8% |
 | Later captured build | 1,529 | 1,024 / 505 | 67.0% |
 
-## Compare future builds
+## Archived benchmark record
 
-The sanitized [benchmark_luna_v1.json](benchmark_luna_v1.json) stores the exact aggregate metrics,
-frozen bundle identities, manifest fingerprint, and ordered source-label fingerprint. The label
-records and PDF paths remain private. After evaluating a new build against the same pinned labels,
-compare it with the baseline snapshot using:
-
-```sh
-./build_github_pages.sh
-node devel/run_paper_corpus.mjs \
-  LOCAL_ONLY/paper_corpus_847/luna_v1/manifest.txt \
-  output_review/corpus_847/full_luna/predictions/new_build.json
-
-node devel/evaluate_full_paper_corpus.mjs \
-  LOCAL_ONLY/paper_corpus_847/luna_v1/manifest.txt \
-  output_review/corpus_847/full_luna/predictions/new_build.json \
-  LOCAL_ONLY/paper_corpus_847/luna_v1/page_reference.json \
-  LOCAL_ONLY/paper_corpus_847/luna_v1/labels \
-  output_review/corpus_847/full_luna/scores/new_build
-
-node devel/compare_full_corpus_benchmark.mjs \
-  docs/active_plans/audits/paper_corpus_847/benchmark_luna_v1.json \
-  output_review/corpus_847/full_luna/scores/new_build/summary.json current
-```
-
-The comparison rejects a different manifest, label fingerprint, metric definition, or metric set.
-It reports changes in precision, recall/sensitivity, specificity, and support; null measures stay
-null. The example compares against the later frozen snapshot; pass `baseline` to select the older
-snapshot. The comparator was exercised on both frozen builds. It compared 47 defined metrics; 21
-had nonzero deltas between snapshots. Replaying either snapshot against its matching entry returned
-zero deltas and byte-identical summary and per-paper score files. If scoring definitions change,
-rerun both archived snapshots with the updated evaluator before comparing future builds.
-
-## Interpretation
-
-Journal-name recall is 14.7%, corresponding-author recall is 18.9% in the later snapshot, and
-appended-supplement recall is 29.2%. Figure/table presence is more reliable than exact caption
-counts. The later snapshot raises figure-count recall by 11.0 percentage points and reference
-recall by 2.3 points. Methods recall falls by 2.5 points, and corresponding-author recall falls by
-15.5 points while precision rises by 5.2 points. These scores show where the analyzer may need
-work. Review source examples before changing general rules, and keep each future comparison pinned
-to this manifest and label set.
+The historical benchmark stores the aggregate scores, frozen bundle identities, manifest hash, and
+ordered source-label hash. The label records and PDF paths remain private.
+[benchmark_luna_v1.json](benchmark_luna_v1.json)

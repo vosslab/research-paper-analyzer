@@ -1,10 +1,10 @@
-const METHODS =
-  /^(?:methods?(?: summary)?|(?:materials?|patients?|subjects?)\s+(?:and|&)\s+methods|experimental methods|experimental(?:\s+[\p{L}\p{N}-]+){0,2}\s+procedures|procedures(?:\s+and\s+results)?|online methods|methodology)$/iu;
-const SUPPLEMENT =
-  /^(?:supplement(?:ary|al)?(?:\s+(?:materials?|information|data))?(?:\s+for\s+online\s+only)?|supporting information)$/i;
+import {
+  isMethodsHeading as isMethodsLabel,
+  isSupplementarySection,
+} from "../src/paper_sections.ts";
 
 export function isMethodsHeading(heading) {
-  return typeof heading === "string" && METHODS.test(heading);
+  return typeof heading === "string" && isMethodsLabel(heading);
 }
 
 export function isSupplementEntry(entry) {
@@ -13,7 +13,7 @@ export function isSupplementEntry(entry) {
     .replace(/^outside the chart:\s*/i, "")
     .split(",", 1)[0]
     .trim();
-  return SUPPLEMENT.test(title);
+  return isSupplementarySection(title);
 }
 
 export function hasMethodsHeading(result) {

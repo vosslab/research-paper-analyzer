@@ -1,9 +1,12 @@
 # 847-PDF corpus report
 
-This local run measures Paper Snapshot against every row in the supplied manifest. It records
-extraction coverage and compares selected fields against independently checked PDFs.
+Use the corrected benchmark for corpus-wide detector comparisons. [corrected_metrics.md](corrected_metrics.md)
 
-## Artifacts
+The browser run below records historical extraction coverage. Its HTML and CSV show that run's
+predictions. The original Luna v1 broad benchmark included source labels assigned to the wrong
+PDFs, which invalidates its accuracy scores.
+
+## Historical artifacts
 
 - [index.html](index.html) is the browsable table. Search by filename, title, or journal and filter
   by extraction status.
@@ -15,7 +18,7 @@ See [corpus report instructions](../../../USAGE.md#generate-a-local-corpus-repor
 
 ## Run outcome
 
-The final browser bundle ran locally in 46.24 seconds. The raw output contains all 847 manifest
+The archived browser bundle ran locally in 46.24 seconds. The raw output contains all 847 manifest
 indexes once and uses bundle SHA-256 `d57f61508af1aac7b96fd90f5503abf3eed01530fd2a7ca5ebe6dcd3d7dbbdec`.
 The run recorded zero external requests and zero browser page errors.
 
@@ -102,14 +105,9 @@ browser analysis also recorded no external request.
 
 ## Independent source checks
 
-The separate [full-corpus Luna metrics](full_corpus_metrics.md) report scores two frozen prediction
-snapshots against source reviews of all 847 PDFs. Its versioned [benchmark_luna_v1.json](benchmark_luna_v1.json)
-stores sanitized aggregate metrics for future comparison. These results remain separate from the
-15-PDF sample below, and the report identifies the limits of its agent-generated labels.
-
-The companion [detection metrics](metrics.md) report states the precision,
-recall, sensitivity, and specificity measures that the available references
-can support.
+[metrics.md](metrics.md) records the independent page-count check and the small development and
+holdout samples for the archived build. [full_corpus_metrics.md](full_corpus_metrics.md) preserves
+the superseded Luna v1 scores and explains the discovered label-assignment errors.
 
 The 15 checks were selected by fixed manifest-order quantiles across the three source groups before
 any analyzer output was consulted. The comparison is deliberately literal after case, punctuation,

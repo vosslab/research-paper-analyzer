@@ -15,7 +15,9 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await page.goto("/");
   const origin = new URL(baseURL ?? page.url()).origin;
   const catalogUrl = new URL("journal_metrics.json", origin).toString();
+  let catalogRequests = 0;
   await page.route(catalogUrl, async (route) => {
+    catalogRequests += 1;
     if (holdCatalog) {
       catalogRequestedResolve?.();
       await new Promise<void>((resolve) => {
@@ -31,7 +33,7 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
         journals: [
           {
             id: "S123",
-            title: "Journal of Browser Biology",
+            title: "Mycology",
             issns: [],
             value: 4.25,
           },
@@ -50,7 +52,12 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await input.setInputFiles({
     name: "first-paper.pdf",
     mimeType: "application/pdf",
-    buffer: makePaperPdf("First synthetic research paper", "Figure 1", false),
+    buffer: makePaperPdf(
+      "First synthetic research paper",
+      "Figure 1",
+      false,
+      "Mycology 3 (2026) 5-16 doi: 10.1234/browser.2026.001",
+    ),
   });
   await page.getByRole("button", { name: "Analyze PDF" }).click();
 
@@ -63,7 +70,8 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await expect(
     report.getByRole("heading", { name: "First synthetic research paper" }),
   ).toBeVisible();
-  await expect(report).toContainText("Journal of Browser Biology | 2026");
+  await expect(report).toContainText("Journal not detected | Year not detected");
+  await expect(page.locator("#analysis-status")).toHaveAttribute("data-catalog-pending", "");
   const articleType = report.getByLabel(/^Article type:/);
   await expect(articleType).toContainText("Research candidate");
   await expect(articleType).toContainText("Methods + Results");
@@ -100,12 +108,14 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
     throw new Error("The journal metric request was not held.");
   }
   releaseCatalog();
+  await expect(report).toContainText("Mycology | 2026");
   await expect(report.getByTestId("journal-metric")).toHaveText("2-year citedness 4.25 (2025)");
   await expect(report.getByTestId("journal-metric-source")).toContainText(
     "OpenAlex journal metric source (snapshot: 2026-10-14)",
   );
   await expect(details).toHaveAttribute("open", "");
   await expect(summary).toBeFocused();
+  await expect(page.locator("#analysis-status")).not.toHaveAttribute("data-catalog-pending", "");
   expect(externalRequests).toEqual([]);
 
   await input.setInputFiles({
@@ -122,6 +132,53 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
     "data-article-type",
     "Research article",
   );
+  await expect(report).toContainText("Journal of Browser Biology | 2026");
+  expect(catalogRequests).toBe(1);
+});
+
+test("keeps a replacement PDF report when the optional catalog request fails", async ({ page }) => {
+  await page.goto("/");
+  const origin = new URL(page.url()).origin;
+  let releaseCatalog: (() => void) | undefined;
+  await page.route(new URL("journal_metrics.json", origin).toString(), async (route) => {
+    await new Promise<void>((resolve) => {
+      releaseCatalog = resolve;
+    });
+    await route.fulfill({ status: 404 });
+  });
+  const input = page.getByLabel("Research-paper PDF");
+  const report = page.getByTestId("paper-report");
+  const submit = page.getByRole("button", { name: "Analyze PDF" });
+  await input.setInputFiles({
+    name: "first-paper.pdf",
+    mimeType: "application/pdf",
+    buffer: makePaperPdf("First synthetic research paper"),
+  });
+  await submit.click();
+  await expect(
+    report.getByRole("heading", { name: "First synthetic research paper" }),
+  ).toBeVisible();
+  await input.setInputFiles({
+    name: "replacement-paper.pdf",
+    mimeType: "application/pdf",
+    buffer: makePaperPdf("Replacement synthetic research paper"),
+  });
+  await submit.click();
+  await expect(
+    report.getByRole("heading", { name: "Replacement synthetic research paper" }),
+  ).toBeVisible();
+  await expect(page.locator("#analysis-status")).toHaveAttribute("data-catalog-pending", "");
+  if (releaseCatalog === undefined) {
+    throw new Error("The journal catalog request was not held.");
+  }
+  releaseCatalog();
+
+  await expect(page.locator("#analysis-status")).not.toHaveAttribute("data-catalog-pending", "");
+  await expect(
+    report.getByRole("heading", { name: "Replacement synthetic research paper" }),
+  ).toBeVisible();
+  await expect(report).toContainText("Journal of Browser Biology | 2026");
+  await expect(report.getByTestId("journal-metric")).toBeEmpty();
 });
 
 test("reports the PDF page count when an image-only scan has no selectable text", async ({

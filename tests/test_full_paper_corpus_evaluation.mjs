@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -65,6 +65,12 @@ function fixture() {
     checks: manifest.map((_, index) => ({ index: index + 1, pages: 5 })),
   };
   return { manifest, labels, raw, pageReference };
+}
+
+function includeSourceBasenames({ manifest, labels }) {
+  for (const [index, label] of labels.entries()) {
+    label.sourceBasename = basename(manifest[index]);
+  }
 }
 
 async function writeFixture(directory, data, omitLastLabel = false) {
@@ -164,8 +170,55 @@ test("rejects incomplete source-label coverage", async () => {
   }
 });
 
+test("rejects missing or conflicting source identities before scoring", async (t) => {
+  const cases = [
+    {
+      name: "basename from an adjacent manifest row",
+      fields: { sourceBasename: "paper-342.pdf" },
+      error:
+        /label row 341 sourceBasename "paper-342\.pdf" does not match manifest basename "paper-341\.pdf"/,
+    },
+    {
+      name: "omitted basename in a corpus with basename bindings",
+      fields: { sourceBasename: undefined },
+      error: /label row 341 is missing sourceBasename/,
+    },
+    {
+      name: "same basename at a different path",
+      fields: { file: "/other/corpus/paper-341.pdf" },
+      error: /label row 341 file does not match manifest path/,
+    },
+  ];
+  for (const { name, fields, error } of cases) {
+    await t.test(name, async () => {
+      const directory = await mkdtemp(join(tmpdir(), "full-paper-evaluation-"));
+      try {
+        const data = fixture();
+        includeSourceBasenames(data);
+        Object.assign(data.labels[340], fields);
+        const paths = await writeFixture(directory, data);
+        await assert.rejects(
+          executeFile(process.execPath, [
+            script,
+            paths.manifestPath,
+            paths.rawPath,
+            paths.pagesPath,
+            paths.labelsDirectory,
+            paths.outputDirectory,
+          ]),
+          error,
+        );
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
 test("uses aggregate Methods and supplement predicates for each paper and scores explicit formats", async () => {
   const data = fixture();
+  includeSourceBasenames(data);
+  data.labels[0].file = data.manifest[0];
   data.labels[0].articleType = "Review";
   data.labels[0].supplement = true;
   data.raw.results[0].articleType = "Undetermined";

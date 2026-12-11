@@ -12,9 +12,11 @@
   comparison of a frozen independently checked source sample.
 - Added the versioned [847-PDF corpus report](active_plans/audits/paper_corpus_847/README.md) with
   path-safe HTML and CSV artifacts that use manifest IDs and basenames instead of workstation paths.
-- Added a separate [full-corpus metrics report](active_plans/audits/paper_corpus_847/full_corpus_metrics.md)
+- Added a [full-corpus metrics report](active_plans/audits/paper_corpus_847/full_corpus_metrics.md)
   and a sanitized [benchmark_luna_v1.json](active_plans/audits/paper_corpus_847/benchmark_luna_v1.json)
-  for source-reviewed detection metrics and future frozen-build comparisons.
+  for the original Luna comparison. Both are historical records of superseded scores.
+- Added corrected full-corpus scores and a pinned benchmark for comparisons against the repaired
+  source-label set. [corrected_metrics.md](active_plans/audits/paper_corpus_847/corrected_metrics.md)
 - Refreshed the README opening and the captured summary and Details screenshots for the current
   compact report.
 
@@ -69,6 +71,16 @@
   appended supplementary captions from main-article counts.
 - Resolve corresponding-author notes from explicit symbols, names, initials, and designated e-mail
   addresses while retaining multi-author correspondence notes.
+- Use the local OpenAlex catalog to support PDF citation extraction through a unique ISSN or a
+  printed journal name with issue evidence. Prefer an issue or citation year to online publication
+  and copyright dates. Wait for catalog lookup before exporting corpus results.
+- Resolve printed correspondence notes against the author byline and retain evidence for authors
+  named by explicit markers, initials, and e-mail addresses.
+- Distinguish body Methods from abstract headings and recognize appended supplement content.
+  Improve caption detection for split labels, repeated captions, and in-text callouts.
+- Check each corrected source label's `sourceBasename` against its manifest row before scoring.
+  Update the usage guide and corpus audit to point to the corrected scores and generate new local
+  HTML and CSV reports in an ignored output directory.
 
 ### Decisions and Failures
 
@@ -84,6 +96,9 @@
 - The comparison fixtures are the official Huang bioRxiv 2022 preprint and the Beydag-Tasoz
   published 2023 review. The app presents the selected PDF's own citation rather than treating a
   preprint as its later journal version.
+- The source audit found clusters of wrong-PDF labels and isolated title errors in Luna v1. The
+  original broad score tables, HTML, and CSV remain marked as historical. The independent page
+  counts and small-sample records use their own references.
 
 ### Developer Tests and Notes
 

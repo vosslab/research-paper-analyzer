@@ -1,4 +1,6 @@
+import type { JournalMetricCatalog } from "./journal_metrics.js";
 import { findCitation } from "./paper_citation.js";
+import { findCorrespondingAuthors } from "./paper_correspondence.js";
 import type {
   AffiliationLocation,
   ArticleType,
@@ -77,63 +79,242 @@ function readableLines(pdf: PdfText): TextLine[] {
   return lines;
 }
 
-function deduplicateCaptionReferences(references: PageReference[]): PageReference[] {
-  const unique = new Map<string, PageReference>();
-  for (const reference of references) {
-    const key = reference.label.toLowerCase();
-    if (!unique.has(key)) {
-      unique.set(key, reference);
-    }
+type CaptionLabel = "Figure" | "Table";
+
+type CaptionCandidate = {
+  identifier: string;
+  index: number;
+  page: number;
+  strength: "description" | "label" | "continued" | "reordered";
+  splitIdentifier?: string;
+};
+
+const CAPTION_LABELS = {
+  Figure: String.raw`f\s*i\s*g(?:\s*u\s*r\s*e|\s*\.?)`,
+  Table: String.raw`t\s*a\s*b\s*l\s*e`,
+};
+// A period followed by a space can delimit a title starting with a number, e.g. "Fig. 2. 3D ...".
+const NUMERIC_CAPTION_IDENTIFIER = String.raw`\d+(?:\.\d+|\s+\.\s+\d+)*[A-Za-z]?`;
+const ROMAN_CAPTION_IDENTIFIER = String.raw`[IVXLCDM](?:\s*[IVXLCDM])*`;
+const CAPTION_SEPARATOR = /^\s*[.:|\-\u2013\u2014]\s*/;
+const CONTINUED_CAPTION = /^(?:\(\s*)?c[ou]nt(?:inued)?\.?(?=$|[\s.)])/i;
+const DOT_LEADER = /(?:\.\s*){4,}\d+$/;
+const CALLOUT_VERB =
+  /^(?:(?:also|clearly|further|above|below)\s+)*(?:shows?|showing|is|are|was|were|has|have|can|could|may|must|will|would|indicates?|depicts?|demonstrates?|presents?|illustrates?|compares?|lists?|contains?|summari[sz]es?|gives?|provides?|reports?|represents?|reveals?|includes?|describes?)\b/i;
+const CALLOUT_END = /(?:\b(?:in|with|of|from|to|as|at|and|or|see|compare)|\()$/i;
+
+function captionIdentifier(value: string, label: CaptionLabel): string {
+  const compact = value.replace(/\s+/g, "");
+  if (/^\d/.test(compact)) {
+    return label === "Figure" ? compact.replace(/[a-z]$/i, "") : compact.toUpperCase();
   }
-  return [...unique.values()];
+  return compact.toUpperCase();
 }
 
-const FIGURE_CAPTION = /^(?:figure|fig\.?)\s*(\d+)([A-Za-z]?)(?=$|[.:|]|\s)(.*)$/i;
-const TABLE_CAPTION = /^[Tt][Aa][Bb][Ll][Ee]\s*(\d+[A-Za-z]?|[IVXLCDM]+)(?=$|[.:|]|\s)(.*)$/;
-const CALLOUT_VERB =
-  /^\s+(?:shows?|showing|is|are|was|were|demonstrates?|presents?|illustrates?|compares?|lists?|contains?|summarizes?|gives?|provides?)\b/i;
-
-function captionIdentifier(text: string, label: "Figure" | "Table"): string | undefined {
-  const match = text.match(label === "Figure" ? FIGURE_CAPTION : TABLE_CAPTION);
-  const identifier = match?.[1];
-  const remainder = label === "Figure" ? match?.[3] : match?.[2];
-  if (identifier === undefined || remainder === undefined) {
-    return undefined;
+function linesContinue(first: TextLine | undefined, second: TextLine): boolean {
+  if (first === undefined || first.page !== second.page) {
+    return false;
   }
-  return remainder.startsWith(",") || CALLOUT_VERB.test(remainder) ? undefined : identifier;
+  const gap = first.y - second.y;
+  const scale = Math.max(first.size, second.size);
+  return gap > 0 && gap <= scale * 1.6 && Math.abs(first.x - second.x) <= scale * 1.5;
+}
+
+function splitCaptionLine(labelLine: TextLine, next: TextLine | undefined): next is TextLine {
+  if (next === undefined || next.page !== labelLine.page) {
+    return false;
+  }
+  const sameBaseline =
+    Math.abs(labelLine.y - next.y) <= 1.5 &&
+    next.x >= labelLine.x &&
+    next.x - labelLine.x <= labelLine.size * labelLine.text.length;
+  return sameBaseline || linesContinue(labelLine, next);
+}
+
+function neighboringCaption(
+  candidate: CaptionCandidate,
+  identifier: string,
+  candidates: Map<string, CaptionCandidate>,
+): boolean {
+  const number = identifier.match(/^(.*?)(\d+)$/);
+  if (number?.[1] === undefined || number[2] === undefined) {
+    return false;
+  }
+  const ordinal = Number(number[2]);
+  const previous = candidates.get(number[1] + String(ordinal - 1));
+  const next = candidates.get(number[1] + String(ordinal + 1));
+  return (
+    (previous !== undefined && previous.page <= candidate.page) ||
+    (next !== undefined && next.page >= candidate.page)
+  );
 }
 
 function findCaptions(
   lines: TextLine[],
-  label: "Figure" | "Table",
+  label: CaptionLabel,
   supplementaryLines: Set<number>,
 ): PageReference[] {
-  const splitLabel = new RegExp(`^${label}$`, "i");
-  const identifierOnly = /^(\d+)[A-Za-z]?$/;
-  const captions: PageReference[] = [];
+  const word = CAPTION_LABELS[label];
+  const identifierPattern =
+    label === "Figure"
+      ? NUMERIC_CAPTION_IDENTIFIER
+      : `(?:${NUMERIC_CAPTION_IDENTIFIER}|${ROMAN_CAPTION_IDENTIFIER})`;
+  const start = new RegExp(String.raw`^${word}\s*(${identifierPattern})(?![\p{L}\d])(.*)$`, "iu");
+  const splitLabel = new RegExp(`^${word}$`, "i");
+  const reordered = new RegExp(String.raw`^(.+?)\s+${word}\s*(${identifierPattern})$`, "i");
+  const referencedIdentifier = String.raw`${identifierPattern}(?![\p{L}\d])`;
+  const callout = new RegExp(
+    String.raw`\b(?:${word})s?\s*(${referencedIdentifier}(?:\s*(?:,|and|or|[\-\u2013\u2014])\s*${referencedIdentifier})*)`,
+    "giu",
+  );
+  const identifiers = new RegExp(referencedIdentifier, "giu");
+  const listHeading = new RegExp(`^list of ${label}s$`, "i");
+  const candidates: CaptionCandidate[] = [];
+  const references = new Set<string>();
+  let listPage: number | undefined;
   for (const [index, line] of lines.entries()) {
-    if (supplementaryLines.has(index)) {
+    if (listHeading.test(line.text)) {
+      listPage = line.page;
+    }
+    if (supplementaryLines.has(index) || listPage === line.page || DOT_LEADER.test(line.text)) {
       continue;
     }
-    const matched = captionIdentifier(line.text, label);
-    const nextLine = lines[index + 1];
-    const splitMatch =
-      matched === undefined &&
-      splitLabel.test(line.text) &&
-      nextLine?.page === line.page &&
-      nextLine !== undefined
-        ? nextLine.text.match(identifierOnly)
+    const previous = lines[index - 1];
+    const next = lines[index + 1];
+    const leading = start.exec(line.text);
+    const split =
+      splitLabel.test(line.text) && splitCaptionLine(line, next)
+        ? start.exec(`${line.text} ${next.text}`)
         : null;
-    const identifier = matched ?? splitMatch?.[1];
-    if (identifier === undefined || /^s/i.test(identifier)) {
+    const match = leading ?? split;
+    const value = match?.[1];
+    let remainder = match?.[2] ?? "";
+    // Some PDFs put the same figure title on the next line and read the label last.
+    const trailing = value === undefined ? reordered.exec(line.text) : null;
+    const title = trailing?.[1];
+    const reorderedTitle =
+      title !== undefined &&
+      next !== undefined &&
+      linesContinue(line, next) &&
+      (next.text.startsWith(`${title}.`) ||
+        next.text.startsWith(`${title} .`) ||
+        (next.text.endsWith("-") && title.startsWith(next.text.slice(0, -1))));
+
+    if (reorderedTitle && trailing?.[2] !== undefined) {
+      candidates.push({
+        identifier: captionIdentifier(trailing[2], label),
+        index,
+        page: line.page,
+        strength: "reordered",
+      });
       continue;
     }
-    captions.push({
-      label: `${label} ${label === "Figure" ? identifier.replace(/[A-Za-z]$/, "") : identifier}`,
+    if (value === undefined) {
+      for (const reference of line.text.matchAll(callout)) {
+        for (const identifier of (reference[1] ?? "").matchAll(identifiers)) {
+          references.add(captionIdentifier(identifier[0], label));
+        }
+      }
+      continue;
+    }
+
+    let identifier = captionIdentifier(value, label);
+    const spacedDot = /^(\d+)\s+\.\s+\d/.exec(value);
+    let splitIdentifier: string | undefined;
+    // A spaced dot may separate a chapter number from its item, or precede a numerical title.
+    if (spacedDot?.[1] !== undefined) {
+      splitIdentifier = identifier;
+      identifier = spacedDot[1];
+    }
+    const splitNumber = /^((?:\s+[0-9Il])+)(?=\s*[.:|-](?!\d))/.exec(remainder);
+    if (
+      splitIdentifier === undefined &&
+      /^\d+$/.test(identifier) &&
+      splitNumber?.[1] !== undefined
+    ) {
+      splitIdentifier = identifier + splitNumber[1].replace(/\s/g, "").replace(/[Il]/g, "1");
+      remainder = remainder.slice(splitNumber[1].length);
+    }
+    const description = remainder.replace(CAPTION_SEPARATOR, "").trim();
+    const precedingCallout =
+      previous !== undefined &&
+      previous.fontName === line.fontName &&
+      linesContinue(previous, line) &&
+      CALLOUT_END.test(previous.text);
+    if (
+      /^[,;)\]'\u2019]/.test(remainder.trim()) ||
+      /^[\u2013\u2014-]\d/.test(remainder) ||
+      (!CAPTION_SEPARATOR.test(remainder) &&
+        (CALLOUT_VERB.test(description) || /^(?:and|or|through|in|of|from)\b/.test(description))) ||
+      precedingCallout ||
+      (split !== null &&
+        leading === null &&
+        description !== "" &&
+        !CAPTION_SEPARATOR.test(remainder))
+    ) {
+      references.add(identifier);
+      continue;
+    }
+    candidates.push({
+      identifier,
+      index,
       page: line.page,
+      strength: CONTINUED_CAPTION.test(description)
+        ? "continued"
+        : description === ""
+          ? "label"
+          : "description",
+      splitIdentifier,
     });
   }
-  return deduplicateCaptionReferences(captions);
+
+  const captionByIdentifier = new Map<string, CaptionCandidate>();
+  for (const candidate of candidates) {
+    if (candidate.splitIdentifier === undefined && candidate.strength !== "reordered") {
+      preferCaption(captionByIdentifier, candidate.identifier, candidate);
+    }
+  }
+  const numberedCandidates = new Map(captionByIdentifier);
+  for (const candidate of candidates) {
+    if (candidate.strength === "reordered") {
+      numberedCandidates.set(candidate.identifier, candidate);
+    } else if (candidate.splitIdentifier?.includes(".") === true) {
+      numberedCandidates.set(candidate.splitIdentifier, candidate);
+    }
+  }
+  for (const candidate of candidates) {
+    const { identifier, splitIdentifier } = candidate;
+    if (candidate.strength === "reordered") {
+      if (
+        references.has(identifier) ||
+        neighboringCaption(candidate, identifier, numberedCandidates)
+      ) {
+        preferCaption(captionByIdentifier, identifier, candidate);
+      }
+    } else if (splitIdentifier !== undefined) {
+      const resolved =
+        references.has(splitIdentifier) ||
+        neighboringCaption(candidate, splitIdentifier, numberedCandidates)
+          ? splitIdentifier
+          : identifier;
+      preferCaption(captionByIdentifier, resolved, candidate);
+    }
+  }
+  return [...captionByIdentifier.entries()]
+    .sort(([, first], [, second]) => first.index - second.index)
+    .map(([identifier, caption]) => ({ label: `${label} ${identifier}`, page: caption.page }));
+}
+
+function preferCaption(
+  captions: Map<string, CaptionCandidate>,
+  identifier: string,
+  candidate: CaptionCandidate,
+): void {
+  const strength = { continued: 0, label: 1, reordered: 2, description: 2 };
+  const existing = captions.get(identifier);
+  if (existing === undefined || strength[candidate.strength] > strength[existing.strength]) {
+    captions.set(identifier, candidate);
+  }
 }
 
 function firstMatch(
@@ -167,9 +348,12 @@ function findPmid(lines: TextLine[]): string | undefined {
 function findIssns(lines: TextLine[]): string[] {
   const issns = new Set<string>();
   for (const line of lines.slice(0, 80)) {
-    const match = line.text.match(/\bISSN\s*:?[ ]*(\d{4}-\d{3}[\dX])\b/i);
-    if (match?.[1] !== undefined) {
-      issns.add(match[1].toUpperCase());
+    for (const match of line.text.matchAll(
+      /\b(?:[ep]-?)?ISSN(?:-L|\s*\((?:print|online)\))?\s*:?\s*(\d{4}-\d{3}[\dX])\b/gi,
+    )) {
+      if (match[1] !== undefined) {
+        issns.add(match[1].toUpperCase());
+      }
     }
   }
   const result = [...issns];
@@ -406,263 +590,6 @@ function findStudySites(lines: TextLine[]): { sites: string[]; evidence: PageRef
   return { sites, evidence };
 }
 
-function findCorrespondingAuthors(lines: TextLine[]): CorrespondingAuthor[] {
-  const authors: CorrespondingAuthor[] = [];
-  const firstPages = lines.filter((candidate) => candidate.page <= 2);
-  const bylineCandidates = uniqueNames(
-    firstPages
-      .filter(
-        (line) =>
-          !isCorrespondenceLine(line.text) &&
-          !/\b(?:e-?mail|email address)\b|@/i.test(line.text) &&
-          !/^\(/.test(line.text),
-      )
-      .flatMap((line) => extractNames(line.text)),
-  );
-
-  for (const [index, line] of lines.entries()) {
-    if (!isCorrespondenceLine(line.text)) continue;
-    const contactText = contactBlock(lines, index);
-    if (/^[*\u2020\u2021!]/.test(line.text)) {
-      const starred = starredByline(lines, index);
-      if (starred !== undefined) authors.push(starred);
-    }
-    const named = contactText.match(
-      /^(?:to\s*:?[\s]*|:\s*)?((?:[A-Z][\p{L}.'-]*\.?\s+){1,3}[A-Z][\p{L}.'-]+)\b/u,
-    )?.[1];
-    if (named !== undefined && isLikelyName(named) && !/^(?:[A-Z]\.){1,3}\s/.test(named)) {
-      authors.push({ name: named, page: line.page });
-    }
-    if (!/\bCorresponding author\b/i.test(line.text)) {
-      for (const name of namesInContactBlock(contactText)) authors.push({ name, page: line.page });
-    }
-    const parenthetical = contactText.match(
-      /\(([A-Z](?:\.[A-Z])+\.|(?:[A-Z][\p{L}.'-]*\.?\s+){1,3}[A-Z][\p{L}.'-]+)\)/u,
-    )?.[1];
-    const initials =
-      parenthetical?.match(/^(?:[A-Z]\.){1,3}$/)?.[0] ??
-      contactText.match(/\b(?:[A-Z]\.){1,3}/)?.[0];
-    const byInitials = initials === undefined ? [] : namesForInitials(bylineCandidates, initials);
-    const parentheticalInitials =
-      parenthetical === undefined
-        ? []
-        : bylineCandidates.filter(
-            (name) => initialsForName(name) === initialsForName(parenthetical),
-          );
-    const namedByInitials = uniqueNames([...byInitials, ...parentheticalInitials]);
-    if (named === undefined && namedByInitials.length === 1) {
-      const name = namedByInitials[0];
-      if (name !== undefined) authors.push({ name, page: line.page });
-    }
-    const addresses = contactText.match(/[A-Z0-9._%+-]+@[^\s,;<>]+/gi) ?? [];
-    if (named === undefined && namedByInitials.length === 0) {
-      for (const address of addresses) {
-        const byEmail = namesForEmail(bylineCandidates, address);
-        if (byEmail.length === 1) {
-          const name = byEmail[0];
-          if (name !== undefined) authors.push({ name, page: line.page });
-        }
-      }
-    }
-  }
-
-  const unique = new Map<string, CorrespondingAuthor>();
-  for (const author of authors.map((author) => ({
-    ...author,
-    name: expandAbbreviatedAuthor(author.name, bylineCandidates),
-  }))) {
-    if (!unique.has(author.name.toLowerCase())) {
-      unique.set(author.name.toLowerCase(), author);
-    }
-  }
-  const result = [...unique.values()];
-  return result;
-}
-
-function contactBlock(lines: TextLine[], index: number): string {
-  const current = lines[index];
-  if (current === undefined) return "";
-  const requestLine = /\bCorrespondence and requests for materials\b/i.test(current.text);
-  const authorNote = /\bCorresponding author\b/i.test(current.text);
-  const first = current.text
-    .replace(CORRESPONDENCE_PATTERN, "$1")
-    .replace(/^.*\bCorrespondence and requests for materials\b/i, "")
-    .trim();
-  const following: string[] = [];
-  for (const line of lines.slice(index + 1, index + 8)) {
-    if (line.page !== current.page) break;
-    if (
-      (requestLine && following.length === 0) ||
-      (authorNote && following.length < 5) ||
-      /^[Ee]-?mail(?: address)?\s*:/i.test(line.text) ||
-      /^\(/.test(line.text) ||
-      /^\d+$/.test(line.text) ||
-      /\b[A-Z0-9._%+-]+@/i.test(line.text)
-    ) {
-      following.push(line.text);
-      continue;
-    }
-    break;
-  }
-  return [first, ...following].join(" ");
-}
-
-function isCorrespondenceLine(value: string): boolean {
-  return (
-    CORRESPONDENCE_PATTERN.test(value) ||
-    /\bCorrespondence and requests for materials\b/i.test(value) ||
-    /\bTo whom correspondence should be addressed\b/i.test(value)
-  );
-}
-
-function namesInContactBlock(value: string): string[] {
-  const names: string[] = [];
-  const normalized = value.replace(/\s+-\s+/g, "-");
-  const pattern = /(?:^|[,;]|\bor\b)\s*((?:[A-Z][\p{L}.'-]*\.?\s+){1,3}[A-Z][\p{L}.'-]+)/gu;
-  for (const match of normalized.matchAll(pattern)) {
-    const name = match[1];
-    if (name !== undefined && isLikelyName(name)) names.push(name);
-  }
-  return uniqueNames(names);
-}
-
-function namesForInitials(names: string[], initials: string): string[] {
-  const compact = initials.replace(/\./g, "");
-  return names.filter((name) => initialsForName(name) === compact);
-}
-
-function namesForEmail(names: string[], address: string): string[] {
-  const local =
-    address
-      .split("@", 1)[0]
-      ?.replace(/[^a-z]/gi, "")
-      .toLowerCase() ?? "";
-  if (local.length < 3) return [];
-  return names.filter((name) => {
-    const compact = name.replace(/[^a-z]/gi, "").toLowerCase();
-    const words = name.split(/\s+/);
-    const given = (words[0] ?? "").replace(/[^a-z]/gi, "").toLowerCase();
-    const surname = (words[words.length - 1] ?? "").replace(/[^a-z]/gi, "").toLowerCase();
-    const abbreviatedEmailName =
-      given.length >= 5 &&
-      local.startsWith(given.slice(0, 5)) &&
-      local.endsWith(surname.slice(0, 1));
-    return (
-      compact.includes(local) ||
-      local.includes(compact) ||
-      local.includes(surname) ||
-      abbreviatedEmailName
-    );
-  });
-}
-
-function uniqueNames(names: string[]): string[] {
-  return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
-}
-
-function expandAbbreviatedAuthor(name: string, candidates: string[]): string {
-  const match = name.match(/^((?:[A-Z]\.){1,3})\s+([A-Z][\p{L}.'-]+)$/u);
-  if (match?.[1] === undefined || match[2] === undefined) return name;
-  const initials = match[1].replace(/\./g, "");
-  const surname = match[2].toLowerCase();
-  const matches = candidates.filter((candidate) => {
-    const parts = candidate.split(/\s+/);
-    return (
-      parts[parts.length - 1]?.toLowerCase() === surname &&
-      initialsForName(candidate).startsWith(initials)
-    );
-  });
-  return matches.length === 1 ? (matches[0] ?? name) : name;
-}
-
-function starredByline(lines: TextLine[], contactIndex: number): CorrespondingAuthor | undefined {
-  const contact = lines[contactIndex];
-  if (contact === undefined) return undefined;
-  const marker = contact.text.match(/^[*\u2020\u2021!]/)?.[0];
-  if (marker === undefined) return undefined;
-
-  const inlineByline = lines
-    .filter((line) => line.page === contact.page && line.text.endsWith(marker))
-    .flatMap((line) => {
-      const names = extractNames(line.text.slice(0, -marker.length).replace(/\d+$/, ""));
-      const name = names[names.length - 1];
-      return name === undefined ? [] : [{ name, page: line.page }];
-    })[0];
-  if (inlineByline !== undefined) return inlineByline;
-
-  const markedByline = lines
-    .filter((line) => line.page === contact.page && line.text === marker)
-    .flatMap((markerLine) =>
-      lines
-        .filter((candidate) => {
-          const baselineTolerance = Math.max(4, candidate.size * 0.4, markerLine.size * 0.4);
-          return (
-            candidate.page === markerLine.page &&
-            candidate.x < markerLine.x &&
-            markerLine.x - candidate.x <= 180 &&
-            Math.abs(candidate.y - markerLine.y) <= baselineTolerance
-          );
-        })
-        .flatMap((candidate) => {
-          const names = extractNames(candidate.text);
-          const name = names[names.length - 1];
-          return name === undefined
-            ? []
-            : [{ name, page: candidate.page, distance: markerLine.x - candidate.x }];
-        }),
-    )
-    .sort((first, second) => first.distance - second.distance)[0];
-
-  return markedByline === undefined
-    ? undefined
-    : { name: markedByline.name, page: markedByline.page };
-}
-
-function extractNames(value: string): string[] {
-  const names: string[] = [];
-  const pattern = /\b((?:[A-Z][A-Za-z.'-]*\.?\s+){1,3}[A-Z][A-Za-z.'-]+)\b/g;
-  const withoutAffiliationMarkers = value.replace(/\d+(?=[,*)\s])/g, "");
-  for (const match of withoutAffiliationMarkers.matchAll(pattern)) {
-    const name = match[1];
-    if (name !== undefined) {
-      const withoutConjunction = name.replace(/^(?:AND|&)\s+/i, "");
-      const displayName =
-        withoutConjunction === withoutConjunction.toUpperCase()
-          ? titleCaseName(withoutConjunction)
-          : withoutConjunction;
-      if (isLikelyName(displayName)) names.push(displayName);
-    }
-  }
-  return names;
-}
-
-function titleCaseName(value: string): string {
-  return value
-    .split(/\s+/)
-    .map((word) =>
-      /^[A-Z]\.$/.test(word)
-        ? word
-        : `${word.slice(0, 1).toUpperCase()}${word.slice(1).toLowerCase()}`,
-    )
-    .join(" ");
-}
-
-function initialsForName(value: string): string {
-  return value
-    .split(/\s+/)
-    .map((part) => part[0] ?? "")
-    .join("")
-    .toUpperCase();
-}
-
-function isLikelyName(value: string): boolean {
-  const result =
-    /^(?:[\p{Lu}]\.\s+)?[\p{Lu}][\p{L}.'-]+(?:\s+(?:[\p{Lu}]\.|[\p{Lu}][\p{L}.'-]+|-)){1,4}$/u.test(
-      value,
-    );
-  return result;
-}
-
 function findOriginalDataEvidence(
   lines: TextLine[],
   figures: PageReference[],
@@ -687,14 +614,14 @@ function findOriginalDataEvidence(
  * Returns conservative facts from selectable PDF text. Page layout reconstruction belongs to the
  * PDF adapter, which passes lines in reading order to this pure function.
  */
-export function analyzePaper(pdf: PdfText): PaperReport {
+export function analyzePaper(pdf: PdfText, catalog?: JournalMetricCatalog): PaperReport {
   const lines = readableLines(pdf);
   const { sections, references, auxiliarySections, supplementaryLineIndexes, bookOutline } =
     findSections(lines);
   const figures = findCaptions(lines, "Figure", supplementaryLineIndexes);
   const tables = findCaptions(lines, "Table", supplementaryLineIndexes);
   const studySites = findStudySites(lines);
-  const correspondingAuthors = findCorrespondingAuthors(lines);
+  const correspondingAuthors = findCorrespondingAuthors(lines, AFFILIATION_PATTERN);
   const affiliations = affiliationEntries(lines);
   const correspondingAuthorCountry = findCorrespondingAuthorCountry(lines, correspondingAuthors);
   const affiliationLocation: AffiliationLocation | undefined =
@@ -702,7 +629,8 @@ export function analyzePaper(pdf: PdfText): PaperReport {
       ? findAffiliationLocation(affiliations)
       : { label: correspondingAuthorCountry.name, source: "corresponding-author" };
   const totalCharacters = countCharacters(lines);
-  const citation = findCitation(lines, pdf.metadata);
+  const issns = findIssns(lines);
+  const citation = findCitation(lines, pdf.metadata, catalog, issns);
   const articleType =
     bookOutline === undefined
       ? findArticleType(lines, sections, citation.journal)
@@ -711,7 +639,7 @@ export function analyzePaper(pdf: PdfText): PaperReport {
     ...citation,
     doi: findDoi(lines, pdf.metadata.doi),
     pmid: findPmid(lines),
-    issns: findIssns(lines),
+    issns,
     articleType: articleType.type,
     articleTypeEvidence: articleType.evidence,
     pageCount: pdf.pageCount,

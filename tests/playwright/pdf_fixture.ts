@@ -7,12 +7,13 @@ export function makePaperPdf(
   title: string,
   figureLabel = "Figure 1",
   includeArticleLabel = true,
+  citationLine = "Journal of Browser Biology doi: 10.1234/browser.2026.001",
 ): Buffer {
   const escapePdfText = (text: string): string =>
     text.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
   const lines = [
     title,
-    "Journal of Browser Biology doi: 10.1234/browser.2026.001",
+    citationLine,
     "2026",
     ...(includeArticleLabel ? ["RESEARCH ARTICLE"] : []),
     "ABSTRACT",

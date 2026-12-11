@@ -425,9 +425,22 @@ async function main() {
       fail(`page reference ${index + 1} is missing or invalid`);
   }
   const { labels, shardPaths, labelFilesSha256 } = await readShards(labelsDirectory);
+  const requireSourceBasenames = labels.some((label) => Object.hasOwn(label, "sourceBasename"));
   for (const [index, label] of labels.entries()) {
     if (index + 1 !== label.index) fail(`label order breaks at index ${index + 1}`);
-    label.file = manifest[index];
+    const file = manifest[index];
+    if (requireSourceBasenames) {
+      if (!Object.hasOwn(label, "sourceBasename"))
+        fail(`label row ${label.index} is missing sourceBasename`);
+      const expectedBasename = basename(file);
+      if (label.sourceBasename !== expectedBasename)
+        fail(
+          `label row ${label.index} sourceBasename ${JSON.stringify(label.sourceBasename)} does not match manifest basename ${JSON.stringify(expectedBasename)}`,
+        );
+    }
+    if (Object.hasOwn(label, "file") && label.file !== file)
+      fail(`label row ${label.index} file does not match manifest path`);
+    label.file = file;
   }
   await mkdir(outputDirectory, { recursive: true });
   const sourceChecksPath = join(outputDirectory, "source_checks_full.json");

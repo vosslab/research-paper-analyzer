@@ -32,12 +32,12 @@ function normalizeIssn(value: string): string | undefined {
   return compact;
 }
 
-function normalizeJournalTitle(value: string): string {
+export function normalizeJournalTitle(value: string): string {
   return value
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\p{M}+/gu, "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
@@ -94,33 +94,77 @@ export async function loadJournalMetrics(signal?: AbortSignal): Promise<JournalM
   return payload;
 }
 
-function uniqueRecords(records: JournalRecord[]): JournalRecord[] {
-  return [...new Map(records.map((record) => [record.id, record])).values()];
+type JournalIndex = {
+  titles: Map<string, JournalRecord | null>;
+  issns: Map<string, JournalRecord | null>;
+};
+
+const catalogIndexes = new WeakMap<JournalMetricCatalog, JournalIndex>();
+
+function indexRecord(
+  index: Map<string, JournalRecord | null>,
+  key: string,
+  record: JournalRecord,
+): void {
+  const found = index.get(key);
+  index.set(key, found === undefined || found?.id === record.id ? record : null);
+}
+
+function journalIndex(catalog: JournalMetricCatalog): JournalIndex {
+  const cached = catalogIndexes.get(catalog);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const index: JournalIndex = { titles: new Map(), issns: new Map() };
+  for (const record of catalog.journals) {
+    indexRecord(index.titles, normalizeJournalTitle(record.title), record);
+    for (const issn of record.issns) {
+      const key = normalizeIssn(issn);
+      if (key !== undefined) {
+        indexRecord(index.issns, key, record);
+      }
+    }
+  }
+  catalogIndexes.set(catalog, index);
+  return index;
+}
+
+export function journalByTitle(
+  catalog: JournalMetricCatalog,
+  title: string,
+): JournalRecord | undefined {
+  const key = normalizeJournalTitle(title);
+  return key === "" ? undefined : (journalIndex(catalog).titles.get(key) ?? undefined);
+}
+
+export function journalByIssns(
+  catalog: JournalMetricCatalog,
+  issns: string[],
+): JournalRecord | undefined {
+  const index = journalIndex(catalog).issns;
+  let record: JournalRecord | undefined;
+  for (const issn of issns) {
+    const key = normalizeIssn(issn);
+    const matched = key === undefined ? undefined : index.get(key);
+    if (
+      matched === null ||
+      (matched !== undefined && record !== undefined && matched.id !== record.id)
+    ) {
+      return undefined;
+    }
+    record ??= matched;
+  }
+  return record;
 }
 
 export function findJournalMetric(
   catalog: JournalMetricCatalog,
   report: JournalIdentity,
 ): JournalMetric | undefined {
-  const queryIssns = new Set(
-    report.issns.map(normalizeIssn).filter((issn): issn is string => issn !== undefined),
-  );
-  if (queryIssns.size > 0) {
-    const matches = uniqueRecords(
-      catalog.journals.filter((record) => record.issns.some((issn) => queryIssns.has(issn))),
-    );
-    return matches.length === 1 ? toMetric(catalog, matches[0]!) : undefined;
-  }
-
-  if (report.journal === undefined) {
-    return undefined;
-  }
-  const normalizedTitle = normalizeJournalTitle(report.journal);
-  if (normalizedTitle.length === 0) {
-    return undefined;
-  }
-  const matches = uniqueRecords(
-    catalog.journals.filter((record) => normalizeJournalTitle(record.title) === normalizedTitle),
-  );
-  return matches.length === 1 ? toMetric(catalog, matches[0]!) : undefined;
+  const record = report.issns.some((issn) => normalizeIssn(issn) !== undefined)
+    ? journalByIssns(catalog, report.issns)
+    : report.journal === undefined
+      ? undefined
+      : journalByTitle(catalog, report.journal);
+  return record === undefined ? undefined : toMetric(catalog, record);
 }

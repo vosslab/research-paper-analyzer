@@ -23,27 +23,34 @@ text counts toward its parent section. Detected subsection headings and page num
 **Show details**. References, figure/table-caption blocks, and supplement blocks stay outside the
 chart so they cannot inflate the final main section.
 When the body repeats a structured abstract's opening headings, the abstract labels stay under
-**Abstract** and the body sections get their own bars.
+**Abstract** and the body sections get their own bars. The app uses heading position and nearby
+text to distinguish body Methods from abstract labels. It looks for appended supplement content
+when a paper points to supporting material.
 
 <!-- screenshots:begin (managed by screenshot-docs) -->
 ![Expanded Show details with Methods subsections and a caption list locating Figure 2 on PDF page 9](screenshots/paper_details.webp)
 <!-- screenshots:end -->
 
-The citation comes from the selected PDF. Check an uncertain title, journal, or year against the
-article's first page before applying the assignment's date requirement. A preprint can have a
-different year from its published version.
+The citation starts with the selected PDF. When the site's local OpenAlex catalog loads, a unique
+printed ISSN or a journal name next to issue or citation details can help confirm the venue.
+The year comes from the PDF. The app prefers the year in the journal citation or issue, then a
+labeled publication date, an online or preprint posting date, and finally a copyright date.
+Check uncertain fields against the article's first page before applying the assignment's date
+requirement. A preprint can have a different year from its published version.
 
-Figure and table values are estimates from captions in the main article. Values may read **Partial**
-when a PDF has unreadable pages or a layout that does not yield reliable text. A detected author,
-location, article type, or section heading is also a clue to check, not a replacement for reading.
+Figure and table values are estimates from captions in the main article. The app looks for split
+captions, merges repeated labels, and screens in-text callouts. Values may read **Partial** when
+a PDF has unreadable pages or a layout that does not yield reliable text. Corresponding-author
+names come from printed correspondence notes, with byline names used to resolve initials, marks,
+or e-mail addresses when possible. Use **Show details** to check the detected evidence in the PDF.
 
 **Research candidate** means the extracted PDF has both Methods-like and Results-like evidence. It
 does not identify the publisher's format or assign a probability. A letter can contain original
 research, so use the printed article label when that distinction matters.
 
 The journal value is OpenAlex's dated two-year mean citedness. The committed catalog currently
-uses an OpenAlex Sources snapshot dated 2026-10-14 and reports the 2025 metric. It provides journal
-context and does not decide whether a paper fits the assignment.
+uses an OpenAlex Sources snapshot dated 2026-10-14 and reports the 2025 metric. That metric year
+is separate from the article's publication year. Use the metric as journal context.
 
 ## Maintain journal data
 
@@ -72,17 +79,17 @@ Build the same Pages artifact that students use, run the manifest, then generate
 
 ```sh
 ./build_github_pages.sh
-node devel/run_paper_corpus.mjs research_paper_corpus.txt output_review/corpus_847/raw_results.json
+node devel/run_paper_corpus.mjs research_paper_corpus.txt \
+  output_review/local_corpus/raw_results.json
 node devel/report_paper_corpus.mjs --basenames \
-  output_review/corpus_847/raw_results.json \
-  docs/active_plans/audits/paper_corpus_847
+  output_review/local_corpus/raw_results.json \
+  output_review/local_corpus
 ```
 
-Open [docs/active_plans/audits/paper_corpus_847/index.html](active_plans/audits/paper_corpus_847/index.html)
-locally. [docs/active_plans/audits/paper_corpus_847/papers.csv](active_plans/audits/paper_corpus_847/papers.csv)
-has one row for each manifest entry for spreadsheet review. `--basenames` keeps the versioned report
-free of absolute workstation paths while preserving stable manifest row IDs. The raw JSON and manifest
-stay ignored local artifacts because they contain private paths.
+Open `output_review/local_corpus/index.html` locally. The accompanying `papers.csv` has one row for
+each manifest entry. `--basenames` keeps absolute workstation paths out of the HTML and CSV while
+preserving manifest row IDs. The raw JSON and manifest contain private paths. The runner waits for
+the local catalog lookup to finish before recording the citation and journal value.
 
 Each raw result has one of five statuses. `complete` means the browser rendered a summary without a
 textless-page warning. `partial` means it rendered a summary with a textless-page count.
@@ -96,22 +103,23 @@ To compare a frozen, independently checked PDF sample with the completed run, us
 
 ```sh
 node devel/compare_paper_source_checks.mjs \
-  output_review/corpus_847/raw_results.json \
+  output_review/local_corpus/raw_results.json \
   output_review/corpus_847/source_checks.json \
-  output_review/corpus_847/source_check_comparison.json
+  output_review/local_corpus/source_check_comparison.json
 ```
 
 The comparison is descriptive. It reports literal agreement and mismatches for its fixed sample; it
 does not estimate corpus-wide accuracy.
 
-The current versioned result is the [847-PDF corpus report](active_plans/audits/paper_corpus_847/README.md).
-Its [detection metrics](active_plans/audits/paper_corpus_847/metrics.md) distinguish the full-corpus
-page-count check from the independently labeled structural sample.
-The separate [full-corpus metrics report](active_plans/audits/paper_corpus_847/full_corpus_metrics.md)
-compares two frozen app snapshots against source reviews of all 847 PDFs. Its
-[benchmark_luna_v1.json](active_plans/audits/paper_corpus_847/benchmark_luna_v1.json) supports
-future comparisons with the same private labels. The labels are agent-generated, not
-human-validated ground truth.
+For the 847-PDF audit, use the corrected benchmark and its reproduction instructions.
+[corrected_metrics.md](active_plans/audits/paper_corpus_847/corrected_metrics.md)
+
+Each corrected label carries `sourceBasename`. The full-corpus evaluator checks it against the
+manifest basename at the label's row and rejects missing or mismatched values in a set that
+includes that field. Reviewers checked and corrected source assignments for this benchmark.
+The committed HTML, CSV, and earlier score tables record historical runs. The original Luna v1
+labels include records assigned to the wrong PDFs, so their broad accuracy scores are invalid.
+[847-PDF corpus report](active_plans/audits/paper_corpus_847/README.md)
 
 ## Publish the site
 

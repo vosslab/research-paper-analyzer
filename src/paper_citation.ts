@@ -1,4 +1,6 @@
-import type { DocumentMetadata, TextLine } from "./paper_report.ts";
+import { journalByIssns, journalByTitle, normalizeJournalTitle } from "./journal_metrics.js";
+import type { JournalMetricCatalog } from "./journal_metrics.js";
+import type { DocumentMetadata, TextLine } from "./paper_report.js";
 
 export type PaperCitation = {
   title?: string;
@@ -13,21 +15,37 @@ const TITLE_BOILERPLATE =
 const JOURNAL_WORD =
   /\b(?:journals?|research|sciences?|medicine|biology|letters|reviews?|proceedings|bulletin|annals|archives|cell|nature|frontiers)\b|^(?:j\.|proc\.|front\.|annu\. rev\.)\s/i;
 const GENERIC_MASTHEAD = /^(?:press|journal|annual reviews)$|\bpublishing group$/i;
-const VOLUME = /\b(?:volume|vol\.?|issue|no\.?|number)\s*\d+/i;
+const VOLUME = /\b(?:volume|vol\.?|issue|no\.?|number)\s*\d+\b/i;
 const JOURNAL_CITATION_FORMATS = [
   /^(.+?)\s*,?\s+\d{1,4}:\s*\d+(?:\s*[-\u2013]\s*\d+)?\s*,\s*(19\d{2}|20\d{2})\b/,
   /^(.+?)\s+\((19\d{2}|20\d{2})\)\.?\s+\d+[,:]/,
   /^(.+?)\s+(19\d{2}|20\d{2})[.:;]\s*\d{1,4}:\s*\d+/,
   /^(.+?)\s+\d{1,4},\s*\d+[-\u2013]\d+\s+(?:published by\s+[^\d]+)?\(?(19\d{2}|20\d{2})\b/i,
+  /^(.+?)\s+\d{1,4}(?:\s*\(\d{1,3}\))?[:,]\s*\d+(?:\s*[-\u2013]\s*\d+)?\s+\((19\d{2}|20\d{2})\)/,
 ];
 const LABELED_DATE = new RegExp(
-  `^(?:published(?:\\s+online)?|publication date|date of publication|(?:this version )?posted)\\s*[:,-]?\\s*(?:on\\s+)?(?:(?:\\d{1,2}\\s+)?(?:${MONTH_NAME})\\.?\\s+(?:\\d{1,2},?\\s+)?)?(19\\d{2}|20\\d{2})\\b|^article in\\b.*?\\b(19\\d{2}|20\\d{2})\\b`,
+  `^(?:(?:first )?published(?:\\s+(?:online|ahead of print))?|available online|epub|publication date|date of publication|(?:this version )?posted)\\s*[:,-]?\\s*(?:on\\s+)?(?:(?:\\d{1,2}\\s+)?(?:${MONTH_NAME})\\.?\\s+(?:\\d{1,2},?\\s+)?)?(19\\d{2}|20\\d{2})\\b|^article in\\b.*?\\b(19\\d{2}|20\\d{2})\\b`,
   "i",
 );
 const DATED_VOLUME = new RegExp(
   `^(?:${MONTH_NAME})\\s+(?:19\\d{2}|20\\d{2})\\b.*\\bvol\\.?\\s*\\d`,
   "i",
 );
+const NON_ISSUE_DATE =
+  /(?:\b(?:received|accepted|revised|published online|published ahead of print|available online|first published|epub|copyright)\b|\u00a9)/i;
+const ONLINE_DATE =
+  /^(?:first published\b|published\s+(?:online|ahead of print)\b|available online\b|epub\b|(?:this version )?posted\b)/i;
+const COPYRIGHT_YEAR = /(?:\bcopyright\b|\u00a9).{0,70}?\b(19\d{2}|20\d{2})\b/i;
+const CATALOG_TRAILER = /[\s,;:\u00b7|]+(?=(?:volume|vol\.?|issue|no\.?|number)\s*\d|\(?\d)/gi;
+const YEAR_FIRST =
+  /^\(?(19\d{2}|20\d{2})\b\)?(?=$|[.,;:|\s]*$|[.,;:|\s]+(?:\d|vol\.?\s*\d|volume\s*\d))/i;
+const VOLUME_YEAR = /^\d{1,4}\s*\((19\d{2}|20\d{2})\)/;
+const NUMBER_YEAR = /^\d{1,4}\s+(19\d{2}|20\d{2})\b[.,\s]*$/;
+const ISSUE_AND_PAGES = /^\d{1,4}(?:\s*\(\d{1,4}\))?\s*[,;:]\s*(?:[a-z]?\d+)\b/i;
+const PARENTHESIZED_YEAR = /\((19\d{2}|20\d{2})\)/;
+const TRAILING_CITATION_YEAR = /,\s*(19\d{2}|20\d{2})\b/;
+
+type JournalEvidence = { journal: string; year?: number };
 
 function normalizedText(value: string): string {
   return value.normalize("NFC").replace(/\s+/g, " ").trim();
@@ -38,6 +56,16 @@ function openingLines(lines: TextLine[]): TextLine[] {
   return lines
     .filter((line) => line.page <= firstPage + 2)
     .map((line) => ({ ...line, text: normalizedText(line.text) }));
+}
+
+function pageEdges(opening: TextLine[]): TextLine[] {
+  const firstPage = opening[0]?.page ?? 1;
+  return [firstPage, firstPage + 1].flatMap((page) => {
+    const lines = opening
+      .filter((line) => line.page === page)
+      .sort((first, second) => second.y - first.y || first.x - second.x);
+    return [...lines.slice(0, 8), ...lines.slice(Math.max(8, lines.length - 5))];
+  });
 }
 
 function isTitleCandidate(value: string): boolean {
@@ -149,7 +177,7 @@ function cleanJournal(value: string): string | undefined {
   return cleaned;
 }
 
-function journalCitation(text: string): { journal: string; year: number } | undefined {
+function journalCitation(text: string): JournalEvidence | undefined {
   for (const format of JOURNAL_CITATION_FORMATS) {
     const match = text.match(format);
     const journal = cleanJournal(match?.[1] ?? "");
@@ -158,6 +186,103 @@ function journalCitation(text: string): { journal: string; year: number } | unde
     }
   }
   return undefined;
+}
+
+function issueYearInHeader(text: string): number | undefined {
+  for (const format of JOURNAL_CITATION_FORMATS) {
+    const match = text.match(format);
+    const prefix = match?.[1];
+    const year = match?.[2];
+    if (
+      prefix !== undefined &&
+      year !== undefined &&
+      /^[\p{L}][\p{L} .:&,'\u2019-]{2,85}$/u.test(prefix) &&
+      !isAuthorLine(prefix)
+    ) {
+      return Number(year);
+    }
+  }
+  return undefined;
+}
+
+function volumeYear(text: string): number | undefined {
+  const issueText = text.split(NON_ISSUE_DATE)[0] ?? "";
+  if (!VOLUME.test(issueText)) {
+    return undefined;
+  }
+  // Volume and issue numbers can themselves look like years.
+  const dates = issueText.replace(
+    /\b(?:volume|vol\.?|issue|no\.?|number|pp?\.)\s*\d+(?:\s*[-\u2013]\s*\d+)?\b/gi,
+    "",
+  );
+  const withoutPageRanges = dates.replace(/\b\d+\s*[-\u2013]\s*\d+\b/g, "");
+  const match = withoutPageRanges.match(/\b(19\d{2}|20\d{2})\b/);
+  return match?.[1] === undefined ? undefined : Number(match[1]);
+}
+
+function journalTrailer(text: string): { year?: number } | undefined {
+  const issueText = text.split(NON_ISSUE_DATE)[0]?.trim() ?? "";
+  const year =
+    issueText.match(YEAR_FIRST)?.[1] ??
+    issueText.match(VOLUME_YEAR)?.[1] ??
+    issueText.match(NUMBER_YEAR)?.[1];
+  if (year !== undefined) {
+    return { year: Number(year) };
+  }
+  const issueAndPages = issueText.match(ISSUE_AND_PAGES)?.[0];
+  if (issueAndPages !== undefined) {
+    const remainder = issueText.slice(issueAndPages.length);
+    const pageYear =
+      remainder.match(PARENTHESIZED_YEAR)?.[1] ?? remainder.match(TRAILING_CITATION_YEAR)?.[1];
+    return { year: pageYear === undefined ? undefined : Number(pageYear) };
+  }
+  if (issueText.search(VOLUME) === 0) {
+    return { year: volumeYear(issueText) };
+  }
+  return undefined;
+}
+
+function catalogCitation(
+  opening: TextLine[],
+  catalog: JournalMetricCatalog,
+  issns: string[],
+): JournalEvidence | undefined {
+  const issnMatch = issns.length > 0 ? journalByIssns(catalog, issns) : undefined;
+  const candidates = new Map<string, JournalEvidence>();
+  const coverPages = new Set(
+    opening
+      .filter((line) => /^see discussions, stats, and author profiles\b/i.test(line.text))
+      .map((line) => line.page),
+  );
+  for (const line of pageEdges(opening)) {
+    if (coverPages.has(line.page)) {
+      continue;
+    }
+    const text = line.text.replace(/^\d+\s+/, "").replace(/^\S+ et al\s*\.\s+/i, "");
+    for (const marker of text.matchAll(CATALOG_TRAILER)) {
+      const journal = text.slice(0, marker.index);
+      const trailer = journalTrailer(text.slice(marker.index + marker[0].length));
+      if (
+        trailer === undefined ||
+        (journal.match(/\p{L}/gu)?.length ?? 0) < 3 ||
+        isAuthorLine(journal)
+      ) {
+        continue;
+      }
+      const record = journalByTitle(catalog, journal);
+      if (record === undefined || (issnMatch !== undefined && record.id !== issnMatch.id)) {
+        continue;
+      }
+      if (candidates.get(record.id)?.year === undefined) {
+        candidates.set(record.id, { journal, year: trailer.year });
+      }
+    }
+  }
+  if (issnMatch !== undefined) {
+    return candidates.get(issnMatch.id) ?? { journal: normalizedText(issnMatch.title) };
+  }
+  // A unique catalog title is insufficient when several venues appear in citation positions.
+  return candidates.size === 1 ? candidates.values().next().value : undefined;
 }
 
 function findRepeatedMastheadJournal(lines: TextLine[]): string | undefined {
@@ -236,35 +361,68 @@ function findJournal(lines: TextLine[], opening: TextLine[]): string | undefined
   return undefined;
 }
 
-function yearIn(value: string): number | undefined {
-  const match = value.match(/\b(19\d{2}|20\d{2})\b/);
-  return match?.[1] === undefined ? undefined : Number.parseInt(match[1], 10);
-}
-
 function findYear(opening: TextLine[], journal: string | undefined): number | undefined {
+  const journalKey = journal === undefined ? undefined : normalizeJournalTitle(journal);
+  for (const line of opening) {
+    const citation = journalCitation(line.text.replace(/^\d+\s+/, ""));
+    if (
+      citation?.year !== undefined &&
+      (journalKey === undefined || normalizeJournalTitle(citation.journal) === journalKey)
+    ) {
+      return citation.year;
+    }
+  }
+  for (const line of opening) {
+    const year = volumeYear(line.text);
+    if (year !== undefined) {
+      return year;
+    }
+  }
+  if (journal === undefined) {
+    const firstPage = opening[0]?.page;
+    for (const line of pageEdges(opening)) {
+      if (line.page === firstPage) {
+        const issueYear = issueYearInHeader(line.text.replace(/^\d+\s+/, ""));
+        if (issueYear !== undefined) {
+          return issueYear;
+        }
+      }
+    }
+  }
+  let onlineYear: number | undefined;
   for (const line of opening) {
     const match = line.text.match(LABELED_DATE);
     const year = match?.[1] ?? match?.[2];
     if (year !== undefined) {
-      return Number.parseInt(year, 10);
-    }
-  }
-  for (const line of opening) {
-    const citation = journalCitation(line.text.replace(/^\d+\s+/, ""));
-    if (citation !== undefined) {
-      return citation.year;
-    }
-    if (VOLUME.test(line.text)) {
-      const year = yearIn(line.text);
-      if (year !== undefined) {
-        return year;
+      if (!ONLINE_DATE.test(line.text)) {
+        return Number(year);
       }
+      onlineYear ??= Number(year);
     }
   }
+  if (onlineYear !== undefined) {
+    return onlineYear;
+  }
   for (const line of opening) {
-    const match = line.text.match(/(?:\bcopyright\b|\u00A9)[^\n]{0,70}?\b(19\d{2}|20\d{2})\b/i);
+    const match = line.text.match(COPYRIGHT_YEAR);
     if (match?.[1] !== undefined) {
       return Number.parseInt(match[1], 10);
+    }
+  }
+  const edges = pageEdges(opening);
+  for (const line of edges) {
+    const year = line.text.match(/^#\s*(19\d{2}|20\d{2})\s+\p{L}/u)?.[1];
+    // Some PDF fonts extract the copyright glyph as a hash. Require the accompanying rights line.
+    if (
+      year !== undefined &&
+      edges.some(
+        (other) =>
+          other.page === line.page &&
+          Math.abs(other.y - line.y) < 30 &&
+          /^all rights reserved\b/i.test(other.text),
+      )
+    ) {
+      return Number(year);
     }
   }
   if (journal !== undefined) {
@@ -278,12 +436,18 @@ function findYear(opening: TextLine[], journal: string | undefined): number | un
 }
 
 /** Extracts a conservative citation from the article's opening pages. */
-export function findCitation(lines: TextLine[], metadata: DocumentMetadata): PaperCitation {
+export function findCitation(
+  lines: TextLine[],
+  metadata: DocumentMetadata,
+  catalog?: JournalMetricCatalog,
+  issns: string[] = [],
+): PaperCitation {
   const opening = openingLines(lines);
-  const journal = findJournal(lines, opening);
+  const evidence = catalog === undefined ? undefined : catalogCitation(opening, catalog, issns);
+  const journal = evidence?.journal ?? findJournal(lines, opening);
   return {
     title: findTitle(opening, metadata, journal),
     journal,
-    year: findYear(opening, journal),
+    year: evidence?.year ?? findYear(opening, journal),
   };
 }
