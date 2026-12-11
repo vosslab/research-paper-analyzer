@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="A local, high-level summary of a research-paper PDF for BIOL 301."
+    />
+    <title>Paper snapshot</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="site-header">
+        <p class="eyebrow">BIOL 301</p>
+        <h1>Paper snapshot</h1>
+      </header>
+
+      <form id="pdf-form" class="file-form">
+        <label for="pdf-file">Research-paper PDF</label>
+        <p id="pdf-file-help">The PDF stays in your browser.</p>
+        <input
+          id="pdf-file"
+          name="pdf-file"
+          type="file"
+          accept=".pdf,application/pdf"
+          aria-describedby="pdf-file-help"
+          required
+        />
+        <button type="submit">Analyze PDF</button>
+      </form>
+
+      <p id="analysis-status" class="analysis-status" role="status"></p>
+      <div id="paper-report" hidden></div>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

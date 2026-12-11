@@ -1,0 +1,70 @@
+export type TextLine = {
+  page: number;
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  fontName?: string;
+};
+
+export type DocumentMetadata = {
+  title?: string;
+  doi?: string;
+};
+
+export type PdfText = {
+  pageCount: number;
+  textlessPages: number[];
+  lines: TextLine[];
+  metadata: DocumentMetadata;
+};
+
+export type Section = {
+  heading: string;
+  page: number;
+  endPage: number;
+  characters: number;
+};
+
+export type PageReference = {
+  label: string;
+  page: number;
+};
+
+export type CorrespondingAuthor = {
+  name: string;
+  page: number;
+  affiliation?: string;
+};
+
+export type ArticleType =
+  | "Research article"
+  | "Likely research article"
+  | "Review"
+  | "Letter / correspondence"
+  | "Other"
+  | "Undetermined";
+
+export type PaperReport = {
+  title?: string;
+  journal?: string;
+  year?: number;
+  doi?: string;
+  pmid?: string;
+  issns: string[];
+  articleType: ArticleType;
+  articleTypeEvidence?: PageReference;
+  pageCount: number;
+  textlessPages: number[];
+  totalCharacters: number;
+  sections: Section[];
+  references?: Section;
+  methodsSubsections: PageReference[];
+  figures: PageReference[];
+  tables: PageReference[];
+  correspondingAuthors: CorrespondingAuthor[];
+  affiliationCountries: string[];
+  studySites: string[];
+  studySiteEvidence: PageReference[];
+  originalDataEvidence?: PageReference;
+};

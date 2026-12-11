@@ -1,0 +1,406 @@
+import type { JournalMetric } from "./journal_metrics.js";
+import type { PageReference, PaperReport, Section } from "./paper_report.js";
+
+export function renderReport(
+  container: HTMLElement,
+  report: PaperReport,
+  metric?: JournalMetric,
+): void {
+  container.replaceChildren(createReport(report, metric));
+}
+
+function createReport(report: PaperReport, metric?: JournalMetric): HTMLElement {
+  const reportElement = createElement("article", "report");
+  reportElement.dataset.testid = "paper-report";
+  reportElement.append(
+    createCitation(report, metric),
+    createStats(report),
+    createSectionChart(report),
+    createAuthorLines(report),
+    createPrompt(),
+    createDetails(report, metric),
+  );
+  return reportElement;
+}
+
+function createCitation(report: PaperReport, metric?: JournalMetric): HTMLElement {
+  const citation = createElement("header");
+  const title = report.title ?? "Title not detected";
+  const titleElement = createTextElement("h2", "citation", title);
+  titleElement.id = "paper-summary-title";
+  citation.append(titleElement);
+
+  const journalParts = [report.journal, report.year?.toString()].filter(isDefined);
+  const journalLine = createElement("p", "journal-line");
+  journalLine.append(journalParts.join(" | ") || "Journal and year not detected");
+  if (metric !== undefined) {
+    journalLine.append(" ", createMetric(metric));
+  }
+  citation.append(journalLine);
+  return citation;
+}
+
+function createMetric(metric: JournalMetric): HTMLElement {
+  const metricElement = createElement("span", "metric");
+  const source = document.createElement("a");
+  source.href = metric.url;
+  source.target = "_blank";
+  source.rel = "noreferrer";
+  source.textContent = `2-year citedness ${formatDecimal(metric.value)} (${metric.year})`;
+  metricElement.append(source);
+  return metricElement;
+}
+
+function createStats(report: PaperReport): HTMLElement {
+  const stats = createElement("section", "stats");
+  stats.setAttribute("aria-label", "Paper statistics");
+  const figures = formatCaptionCount(report.figures.length, report.textlessPages.length > 0);
+  const tables = formatCaptionCount(report.tables.length, report.textlessPages.length > 0);
+  stats.append(
+    createStat("Article type", report.articleType),
+    createStat("Pages", report.pageCount.toString()),
+    createStat("Main figures", figures),
+    createStat("Main tables", tables),
+  );
+  return stats;
+}
+
+function createStat(label: string, value: string): HTMLElement {
+  const stat = createElement("div", "stat");
+  stat.setAttribute("aria-label", `${label}: ${value}`);
+  stat.append(
+    createTextElement("span", "stat-label", label),
+    createTextElement("span", "stat-value", value),
+  );
+  return stat;
+}
+
+function createSectionChart(report: PaperReport): HTMLElement {
+  const chart = createElement("section", "section-chart");
+  chart.setAttribute("aria-labelledby", "section-chart-title");
+  const chartHeading = createElement("div", "chart-heading");
+  const title = document.createElement("h2");
+  title.id = "section-chart-title";
+  title.textContent = "Section sizes";
+  const total = createTextElement(
+    "p",
+    "chart-note",
+    `${formatNumber(report.totalCharacters)} extracted characters`,
+  );
+  chartHeading.append(title, total);
+  chart.append(chartHeading);
+
+  const chartedSections = report.sections.filter(isNotReferences);
+  if (chartedSections.length === 0) {
+    chart.append(createTextElement("p", "detail-muted", "Sections were not detected."));
+  } else {
+    const totalSectionCharacters = sumCharacters(chartedSections);
+    const sectionList = createElement("ul", "section-list");
+    for (const section of chartedSections) {
+      sectionList.append(createSectionRow(section, totalSectionCharacters));
+    }
+    chart.append(sectionList);
+  }
+
+  if (report.references !== undefined) {
+    chart.append(
+      createTextElement(
+        "p",
+        "reference-line",
+        `References: ${formatNumber(report.references.characters)} characters`,
+      ),
+    );
+  }
+  if (report.textlessPages.length > 0) {
+    chart.append(
+      createTextElement(
+        "p",
+        "reference-line",
+        `Partial: text was not extracted from ${report.textlessPages.length} page${pluralSuffix(report.textlessPages.length)}.`,
+      ),
+    );
+  }
+  return chart;
+}
+
+function createSectionRow(section: Section, total: number): HTMLElement {
+  const row = createElement("li", "section-row");
+  const label = createTextElement("span", "section-label", section.heading);
+  const track = createElement("span", "section-track");
+  const bar = createElement("span", "section-bar");
+  const share = total === 0 ? 0 : (section.characters / total) * 100;
+  bar.style.width = `${share}%`;
+  bar.setAttribute("aria-hidden", "true");
+  track.setAttribute(
+    "aria-label",
+    `${section.heading}: ${formatNumber(section.characters)} characters`,
+  );
+  track.append(bar);
+  row.append(
+    label,
+    track,
+    createTextElement("span", "section-count", formatNumber(section.characters)),
+  );
+  return row;
+}
+
+function createAuthorLines(report: PaperReport): HTMLElement {
+  const authors = createElement("section");
+  authors.setAttribute("aria-label", "Authors and locations");
+  const corresponding = report.correspondingAuthors.map(getAuthorName);
+  const correspondingText = corresponding.length > 0 ? corresponding.join(", ") : "Not detected";
+  const countries =
+    report.affiliationCountries.length > 0
+      ? report.affiliationCountries.join(", ")
+      : "Not detected";
+  authors.append(
+    createTextElement(
+      "p",
+      "info-line",
+      `Corresponding author${pluralSuffix(corresponding.length)}: ${correspondingText}`,
+    ),
+    createTextElement("p", "info-line", `Affiliation countries: ${countries}`),
+  );
+  if (report.studySites.length > 0) {
+    authors.append(
+      createTextElement("p", "info-line", `Reported study sites: ${report.studySites.join(", ")}`),
+    );
+  }
+  return authors;
+}
+
+function createPrompt(): HTMLElement {
+  return createTextElement(
+    "p",
+    "w2-prompt",
+    "Can you find one figure or table you want to understand and see how the authors got those data?",
+  );
+}
+
+function createDetails(report: PaperReport, metric?: JournalMetric): HTMLElement {
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Show details";
+  const content = createElement("div", "details-content");
+  content.append(
+    createSectionDetails(report),
+    createCaptionDetails("Figures", report.figures, "No main-article figures detected."),
+    createCaptionDetails("Tables", report.tables, "No main-article tables detected."),
+    createAuthorDetails(report),
+    createEvidenceDetails(report),
+    createCitationDetails(report, metric),
+  );
+  details.append(summary, content);
+  return details;
+}
+
+function createSectionDetails(report: PaperReport): HTMLElement {
+  const section = createDetailSection("Sections");
+  const list = createElement("ul", "detail-list");
+  const chartTotal = sumCharacters(report.sections.filter(isNotReferences));
+  list.append(
+    createTextElement(
+      "li",
+      "detail-muted",
+      `Chart bars compare ${formatNumber(chartTotal)} detected characters in top-level sections; References are separate.`,
+    ),
+  );
+  for (const item of report.sections) {
+    list.append(
+      createTextElement(
+        "li",
+        "",
+        `${item.heading}, pages ${formatPageRange(item.page, item.endPage)}`,
+      ),
+    );
+  }
+  if (report.references !== undefined) {
+    list.append(
+      createTextElement(
+        "li",
+        "",
+        `References, pages ${formatPageRange(report.references.page, report.references.endPage)}`,
+      ),
+    );
+  }
+  if (report.methodsSubsections.length > 0) {
+    list.append(createTextElement("li", "", "Methods subsections:"));
+    for (const method of report.methodsSubsections) {
+      list.append(createTextElement("li", "detail-muted", `${method.label}, page ${method.page}`));
+    }
+  }
+  section.append(list);
+  return section;
+}
+
+function createCaptionDetails(
+  heading: string,
+  references: PageReference[],
+  empty: string,
+): HTMLElement {
+  const section = createDetailSection(heading);
+  if (references.length === 0) {
+    section.append(createTextElement("p", "detail-muted", empty));
+    return section;
+  }
+  const list = createElement("ul", "detail-list");
+  for (const reference of references) {
+    list.append(createTextElement("li", "", `${reference.label}, page ${reference.page}`));
+  }
+  section.append(list);
+  return section;
+}
+
+function createAuthorDetails(report: PaperReport): HTMLElement {
+  const section = createDetailSection("Corresponding-author notes and locations");
+  const list = createElement("ul", "detail-list");
+  for (const author of report.correspondingAuthors) {
+    const affiliation = author.affiliation === undefined ? "" : `, ${author.affiliation}`;
+    list.append(
+      createTextElement("li", "", `${author.name}${affiliation}, author note page ${author.page}`),
+    );
+  }
+  for (const site of report.studySiteEvidence) {
+    list.append(
+      createTextElement("li", "", `Study site evidence: ${site.label}, page ${site.page}`),
+    );
+  }
+  if (list.childElementCount === 0) {
+    list.append(
+      createTextElement("li", "detail-muted", "No author note or study-site evidence detected."),
+    );
+  }
+  section.append(list);
+  return section;
+}
+
+function createEvidenceDetails(report: PaperReport): HTMLElement {
+  const section = createDetailSection("Evidence of original data");
+  const evidence = report.originalDataEvidence;
+  const articleTypeEvidence = report.articleTypeEvidence;
+  const list = createElement("ul", "detail-list");
+  if (evidence !== undefined) {
+    list.append(createTextElement("li", "", `${evidence.label}, page ${evidence.page}`));
+  } else {
+    list.append(
+      createTextElement(
+        "li",
+        "detail-muted",
+        "No original-data evidence detected. Check a result and how the authors got those data.",
+      ),
+    );
+  }
+  if (articleTypeEvidence !== undefined) {
+    list.append(
+      createTextElement(
+        "li",
+        "",
+        `Article type evidence: ${articleTypeEvidence.label}, page ${articleTypeEvidence.page}`,
+      ),
+    );
+  }
+  section.append(list);
+  return section;
+}
+
+function createCitationDetails(report: PaperReport, metric?: JournalMetric): HTMLElement {
+  const section = createDetailSection("Citation and journal");
+  const list = createElement("ul", "detail-list");
+  const identifier = report.doi ?? report.pmid;
+  const identifierName = report.doi === undefined ? "PMID" : "DOI";
+  if (identifier !== undefined) {
+    const href =
+      report.doi === undefined
+        ? `https://pubmed.ncbi.nlm.nih.gov/${identifier}/`
+        : `https://pubmed.ncbi.nlm.nih.gov/?term=${encodeURIComponent(identifier)}%5Bdoi%5D`;
+    const link = document.createElement("a");
+    link.className = "citation-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    link.textContent = `Check citation in PubMed (${identifierName}: ${identifier})`;
+    list.append(createElementWithChild("li", link));
+  } else {
+    list.append(
+      createTextElement("li", "detail-muted", "No DOI or PMID detected for a PubMed lookup."),
+    );
+  }
+  if (metric !== undefined) {
+    const source = document.createElement("a");
+    source.className = "citation-link";
+    source.href = metric.url;
+    source.target = "_blank";
+    source.rel = "noreferrer";
+    source.textContent = `OpenAlex journal metric source (snapshot: ${metric.snapshotDate})`;
+    list.append(createElementWithChild("li", source));
+  }
+  section.append(list);
+  return section;
+}
+
+function createDetailSection(heading: string): HTMLElement {
+  const section = document.createElement("section");
+  section.append(createTextElement("h3", "", heading));
+  return section;
+}
+
+function createElement(tagName: string, className?: string): HTMLElement {
+  const element = document.createElement(tagName);
+  if (className !== undefined && className.length > 0) {
+    element.className = className;
+  }
+  return element;
+}
+
+function createTextElement(tagName: string, className: string, text: string): HTMLElement {
+  const element = createElement(tagName, className);
+  element.textContent = text;
+  return element;
+}
+
+function createElementWithChild(tagName: string, child: HTMLElement): HTMLElement {
+  const element = document.createElement(tagName);
+  element.append(child);
+  return element;
+}
+
+function isDefined(value: string | undefined): value is string {
+  return value !== undefined;
+}
+
+function isNotReferences(section: Section): boolean {
+  return !/^references?$/i.test(section.heading.trim());
+}
+
+function sumCharacters(sections: Section[]): number {
+  let total = 0;
+  for (const section of sections) {
+    total += section.characters;
+  }
+  return total;
+}
+
+function getAuthorName(author: { name: string }): string {
+  return author.name;
+}
+
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat("en-US").format(value);
+}
+
+function formatDecimal(value: number): string {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value);
+}
+
+function formatPageRange(start: number, end: number): string {
+  return start === end ? start.toString() : `${start}-${end}`;
+}
+
+function pluralSuffix(count: number): string {
+  return count === 1 ? "" : "s";
+}
+
+function formatCaptionCount(count: number, isPartial: boolean): string {
+  const detected = count === 0 ? "None detected" : `${count} detected`;
+  return isPartial ? `${detected} (partial)` : detected;
+}

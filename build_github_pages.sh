@@ -16,7 +16,7 @@
 #     tag (warns if missing -- the page will load but main.js is dead).
 #   - Bundles the entry into dist/main.js with esbuild (ESM, es2020,
 #     browser, minified, with sourcemap).
-#   - Copies src/index.html and src/style.css into dist/.
+#   - Copies src/index.html, src/style.css, the PDF.js worker, and local journal data into dist/.
 #   - Writes dist/.nojekyll so GitHub Pages serves files starting with _.
 #   - Asserts dist/index.html and dist/main.js exist before exiting.
 #
@@ -71,6 +71,10 @@ mkdir -p dist
 
 cp src/index.html dist/index.html
 cp src/style.css dist/style.css
+cp node_modules/pdfjs-dist/build/pdf.worker.min.mjs dist/pdf.worker.min.mjs
+if [ -f data/journal_metrics.json ]; then
+	cp data/journal_metrics.json dist/journal_metrics.json
+fi
 touch dist/.nojekyll
 
 test -f dist/index.html

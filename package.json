@@ -12,19 +12,22 @@
 		"test:playwright": "playwright test"
 	},
 	"devDependencies": {
-		"@types/node": ">=26.6.6",
+		"@types/node": ">=26.6.12",
 		"esbuild": ">=0.28.2",
 		"typescript": ">=7.0.2",
-		"oxlint": ">=1.94.0",
-		"oxlint-tsgolint": ">=7.0.2007",
-		"playwright": ">=1.65.1",
-		"prettier": ">=3.10.1",
+		"oxlint": ">=1.97.0",
+		"oxlint-tsgolint": ">=7.0.2009",
+		"playwright": ">=1.66.0",
+		"prettier": ">=3.10.2",
 		"tsx": ">=4.23.15",
-		"@playwright/test": ">=1.65.1"
+		"@playwright/test": ">=1.66.0"
 	},
 	"allowScripts": {
 		"esbuild@0.28.2": true,
 		"fsevents@2.3.2": true,
 		"fsevents@2.3.3": true
+	},
+	"dependencies": {
+		"pdfjs-dist": ">=6.5.438"
 	}
 }
