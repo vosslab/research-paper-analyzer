@@ -1,3 +1,4 @@
+import { isMethodsHeading, isResultsHeading } from "./paper_sections.js";
 import type { JournalMetric } from "./journal_metrics.js";
 import type { PageReference, PaperReport, Section } from "./paper_report.js";
 
@@ -21,7 +22,7 @@ function createReport(report: PaperReport, metric?: JournalMetric): HTMLElement 
     createStats(report),
     createSectionChart(report),
     createAuthorLines(report),
-    createPrompt(),
+    createPrompt(report),
     createDetails(report, metric),
   );
   return reportElement;
@@ -59,6 +60,15 @@ function createCitation(report: PaperReport, metric?: JournalMetric): HTMLElemen
   journalLine.append(`${journal} | ${year}`);
   journalLine.append(" ", createMetricSlot(metric));
   citation.append(journalLine);
+  if (report.preprintEvidence !== undefined) {
+    citation.append(
+      createTextElement(
+        "p",
+        "preprint-note",
+        "This copy is marked as a preprint. Check for a peer-reviewed version before choosing it.",
+      ),
+    );
+  }
   return citation;
 }
 
@@ -112,7 +122,14 @@ function createStats(report: PaperReport): HTMLElement {
 
 function createArticleTypeStat(report: PaperReport): HTMLElement {
   const inferred = report.articleType === "Likely research article";
-  const value = inferred ? "Research candidate" : report.articleType;
+  const label = report.articleTypeEvidence?.label ?? "Other";
+  const value = inferred
+    ? "Research candidate"
+    : report.articleType === "Other"
+      ? /^this chapter/i.test(label)
+        ? "Book chapter"
+        : label
+      : report.articleType;
   const stat = createElement("div", "stat");
   stat.dataset.articleType = report.articleType;
   stat.setAttribute("aria-label", `Article type: ${value}`);
@@ -200,8 +217,10 @@ function createSectionRow(section: Section, total: number): HTMLElement {
     `${section.heading}: ${formatNumber(section.characters)} characters`,
   );
   track.append(bar);
+  const name = createElement("span", "section-name");
+  name.append(label, createTextElement("span", "section-page", `p. ${section.page}`));
   row.append(
-    label,
+    name,
     track,
     createTextElement("span", "section-count", formatNumber(section.characters)),
   );
@@ -229,12 +248,59 @@ function createAuthorLines(report: PaperReport): HTMLElement {
   return authors;
 }
 
-function createPrompt(): HTMLElement {
-  return createTextElement(
-    "p",
-    "w2-prompt",
-    "Can you find one figure or table you want to understand and see how the authors got those data?",
-  );
+function readingStep(report: PaperReport): [string, string] {
+  if (report.articleType === "Review") {
+    return [
+      "Trace a claim",
+      "Choose one claim and follow its citation. What did the original study measure?",
+    ];
+  }
+  if (
+    report.articleType === "Book" ||
+    report.articleType === "Thesis / dissertation" ||
+    (report.articleType === "Other" &&
+      /^(?:supplement|this chapter)/i.test(report.articleTypeEvidence?.label ?? ""))
+  ) {
+    return [
+      "Check the source",
+      "W2 calls for a complete research paper. Can you locate the journal article that reports these data?",
+    ];
+  }
+  const methods = report.sections.find((section) => isMethodsHeading(section.heading));
+  const results = report.sections.find((section) => isResultsHeading(section.heading));
+  const clue = report.readingClue;
+  const target = clue ?? report.figures[0] ?? report.tables[0];
+  if (target === undefined) {
+    if (results !== undefined) {
+      return [
+        `Results / PDF p. ${results.page}`,
+        "Pick one result. What did the authors measure, and how did they measure it?",
+      ];
+    }
+    return [
+      "Find the evidence",
+      "Can you find one figure or table you want to understand and see how the authors got those data?",
+    ];
+  }
+  const questions = {
+    Variation:
+      "How do the authors show variation or uncertainty? Look for a definition in the caption.",
+    "Sample size": "What does one observation represent? Check how many were measured.",
+    Comparison: "Which groups or conditions are compared? What changes between them?",
+  };
+  const question =
+    clue === undefined
+      ? "What does the caption tell you about how the authors got these data?"
+      : questions[clue.kind];
+  const next = methods === undefined ? "" : ` Check the methods on PDF p. ${methods.page}.`;
+  return [`${target.label} / PDF p. ${target.page}`, question + next];
+}
+
+function createPrompt(report: PaperReport): HTMLElement {
+  const prompt = createElement("aside", "w2-prompt");
+  const [target, question] = readingStep(report);
+  prompt.append(createTextElement("strong", "", target), createTextElement("span", "", question));
+  return prompt;
 }
 
 function createDetails(report: PaperReport, metric?: JournalMetric): HTMLElement {
@@ -387,6 +453,15 @@ function createEvidenceDetails(report: PaperReport): HTMLElement {
 function createCitationDetails(report: PaperReport, metric?: JournalMetric): HTMLElement {
   const section = createDetailSection("Citation and journal");
   const list = createElement("ul", "detail-list");
+  if (report.preprintEvidence !== undefined) {
+    list.append(
+      createTextElement(
+        "li",
+        "",
+        `Preprint notice on PDF page ${report.preprintEvidence.page}: ${report.preprintEvidence.label}`,
+      ),
+    );
+  }
   const identifier = report.doi ?? report.pmid;
   const identifierName = report.doi === undefined ? "PMID" : "DOI";
   if (identifier !== undefined) {

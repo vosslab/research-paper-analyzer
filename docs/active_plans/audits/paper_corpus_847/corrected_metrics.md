@@ -119,6 +119,29 @@ captions and exclude supplemental items.
 The all-category article-type check is the primary measure. The benchmark also preserves the
 evaluator's narrower cross-field type check, which assesses 51 PDFs in this run.
 
+## Article type follow-up
+
+After the publisher-label and reading prompt changes, we ran all 847 PDFs through the browser
+again with the same v2 labels and evaluator. The original comparison above remains frozen.
+Only article type predictions and their scores changed in the per-paper scoring output.
+
+| Build | Assessed | Matched | Missing | Different | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| V2 after | 177 | 39 | 136 | 2 | 95.1% | 22.0% |
+| Reading prompts | 177 | 83 | 94 | 0 | 100% | 46.9% |
+
+All 83 explicit predictions on labeled PDFs matched the broad reference category. These
+include 27 **Other** matches, which do not establish accuracy for individual subtypes.
+The evaluator counts research candidates as missing. It excludes 670 PDFs without a
+reference type. This development comparison does not measure preprint detection or the
+accuracy of reading prompts.
+
+The follow-up capture ran at `2026-12-11T20:43:46.490Z`. Use the new-build commands below
+to repeat the comparison. The SHA-256 fingerprints identify the frozen inputs.
+
+- Browser bundle `f1e3c727776a21a75a6a9a5964c356319887cff478a5492e1de5f5fa66d9fb35`
+- Raw predictions `7c7fd2189248b488cfa6ca2fd38355c2882b7f532f04f712a2a6c459920f63b0`
+
 ## Main-section heading recall
 
 Reviewers verified examples of main-section headings. The denominator is heading examples,

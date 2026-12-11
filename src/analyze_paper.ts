@@ -11,6 +11,7 @@ import type {
   TextLine,
 } from "./paper_report.ts";
 import {
+  ISBN,
   countCharacters,
   findSections,
   isMethodsHeading,
@@ -153,7 +154,7 @@ function findCaptions(
   lines: TextLine[],
   label: CaptionLabel,
   supplementaryLines: Set<number>,
-): PageReference[] {
+): { reference: PageReference; index: number }[] {
   const word = CAPTION_LABELS[label];
   const identifierPattern =
     label === "Figure"
@@ -302,7 +303,10 @@ function findCaptions(
   }
   return [...captionByIdentifier.entries()]
     .sort(([, first], [, second]) => first.index - second.index)
-    .map(([identifier, caption]) => ({ label: `${label} ${identifier}`, page: caption.page }));
+    .map(([identifier, caption]) => ({
+      reference: { label: `${label} ${identifier}`, page: caption.page },
+      index: caption.index,
+    }));
 }
 
 function preferCaption(
@@ -360,6 +364,57 @@ function findIssns(lines: TextLine[]): string[] {
   return result;
 }
 
+// Use only the selected main caption line. Nearby text can belong to another column.
+function findReadingClue(
+  lines: TextLine[],
+  captions: { reference: PageReference; index: number }[],
+): PaperReport["readingClue"] {
+  for (const { reference, index } of captions.sort((a, b) => a.index - b.index)) {
+    const text = lines[index]?.text ?? "";
+    if (/\b(?:error bars?|confidence intervals?|standard (?:deviation|error)s?)\b/i.test(text))
+      return { ...reference, kind: "Variation" };
+    if (/\b(?:n\s*=\s*\d+|\d+ (?:participants|patients|samples|replicates))\b/i.test(text))
+      return { ...reference, kind: "Sample size" };
+    if (
+      /\b(?:versus|vs\.|compared (?:with|to)|control group|treated and untreated|comparison of)\s/i.test(
+        text,
+      )
+    )
+      return { ...reference, kind: "Comparison" };
+  }
+  return undefined;
+}
+
+function publisherType(text: string): ArticleType | undefined {
+  // PDF text can join a running page number or an access badge to the type.
+  const label = text
+    .replace(/^(?:type\s*:?\s+|open access\s+|\d+\s+)/i, "")
+    .replace(/\s+(?:open access|\d+)$/i, "")
+    .replace(/[.\s-]/g, "")
+    .toLowerCase();
+  if (
+    /^(?:(?:systematic|mini|scoping|narrative|meeting|invited|critical)?review(?:articles?|papers?)?|metaanalysis|systematicreviewandmetaanalysis)$/.test(
+      label,
+    )
+  )
+    return "Review";
+  if (/^(?:researchletter|letters?(?:totheeditor|tonature)?|correspondence)$/.test(label))
+    return "Letter / correspondence";
+  if (
+    /^(?:originalresearcharticle|briefresearchreport|originalresearch|originalarticles?|research(?:papers?|articles?))$/.test(
+      label,
+    )
+  )
+    return "Research article";
+  if (
+    /^(?:(?:short|brief|rapid|accelerated)?communications?|technical(?:note|report|advance)|methodologyarticle|shortreport|editorial|perspective|primer|commentary|addendum|meetingabstract|studyprotocol|ways&means|insight)$/.test(
+      label,
+    )
+  )
+    return "Other";
+  return undefined;
+}
+
 function findArticleType(
   lines: TextLine[],
   sections: PaperReport["sections"],
@@ -377,23 +432,40 @@ function findArticleType(
   if (thesis !== undefined) {
     return { type: "Thesis / dissertation", evidence: { label: thesis.text, page: thesis.page } };
   }
-  for (const line of earlyLines) {
+  if (journal === undefined) {
+    const boundary = lines.findIndex(
+      (line) => line.page > 6 || /^(?:references|bibliography)$/i.test(line.text),
+    );
+    const front = boundary === -1 ? lines : lines.slice(0, boundary);
+    const isbn = front.find((line) => ISBN.test(line.text));
     if (
-      /^(?:type\s*:?\s+)?(?:(?:systematic|mini|scoping|narrative) review|review(?: articles?)?)$/i.test(
-        line.text,
+      isbn !== undefined &&
+      front.some(
+        (line) =>
+          line.page === isbn.page &&
+          /^(?:copyright|©|library of congress cataloging)/i.test(line.text),
       )
     ) {
-      return { type: "Review", evidence: { label: line.text, page: line.page } };
+      return { type: "Book", evidence: { label: isbn.text, page: isbn.page } };
     }
-    if (/^(research letter|letter|letter to the editor|correspondence)$/i.test(line.text)) {
-      return { type: "Letter / correspondence", evidence: { label: line.text, page: line.page } };
-    }
+  }
+  // Some layouts place the masthead after the abstract in extracted text.
+  // Keep ambiguous single words such as "Correspondence" out of the body.
+  let inBody = false;
+  for (const [index, line] of earlyLines.entries()) {
+    if (/^(?:references|bibliography)$/i.test(line.text)) break;
+    if (/^(?:abstract|introduction)\b/i.test(line.text)) inBody = true;
     if (
-      /^(?:type\s*:?\s+)?(?:original research article|brief research report|original (?:research|article)|research article)$/i.test(
-        line.text,
-      )
+      !inBody &&
+      index < 5 &&
+      /^supplement(?:al|ary) (?:information|data|materials?)$/i.test(line.text)
     ) {
-      return { type: "Research article", evidence: { label: line.text, page: line.page } };
+      return { type: "Other", evidence: { label: line.text, page: line.page } };
+    }
+    if (inBody && !/\b(?:articles?|papers?|type|research)\b/i.test(line.text)) continue;
+    const type = publisherType(line.text);
+    if (type !== undefined) {
+      return { type, evidence: { label: line.text, page: line.page } };
     }
   }
   const contents = earlyLines.find((line) => /^(?:table of )?contents$/i.test(line.text));
@@ -618,8 +690,10 @@ export function analyzePaper(pdf: PdfText, catalog?: JournalMetricCatalog): Pape
   const lines = readableLines(pdf);
   const { sections, references, auxiliarySections, supplementaryLineIndexes, bookOutline } =
     findSections(lines);
-  const figures = findCaptions(lines, "Figure", supplementaryLineIndexes);
-  const tables = findCaptions(lines, "Table", supplementaryLineIndexes);
+  const figureCaptions = findCaptions(lines, "Figure", supplementaryLineIndexes);
+  const tableCaptions = findCaptions(lines, "Table", supplementaryLineIndexes);
+  const figures = figureCaptions.map((caption) => caption.reference);
+  const tables = tableCaptions.map((caption) => caption.reference);
   const studySites = findStudySites(lines);
   const correspondingAuthors = findCorrespondingAuthors(lines, AFFILIATION_PATTERN);
   const affiliations = affiliationEntries(lines);
@@ -631,10 +705,26 @@ export function analyzePaper(pdf: PdfText, catalog?: JournalMetricCatalog): Pape
   const totalCharacters = countCharacters(lines);
   const issns = findIssns(lines);
   const citation = findCitation(lines, pdf.metadata, catalog, issns);
+  // A cited preprint or a DOI alone says nothing about the uploaded version.
+  const preprint = lines.find(
+    (line) =>
+      line.page === 1 &&
+      /^(?:(?:bioRxiv|medRxiv) preprint(?:$|\s+(?:doi\b|this version))|preprint version$|this (?:article|manuscript) is a preprint\b)/i.test(
+        line.text,
+      ),
+  );
+  // Publisher cover sheets can include the parent book's ISBN and contents.
+  const chapter = lines.find(
+    (line) =>
+      line.page === 1 &&
+      /^this chapter was (?:originally )?published in (?:the )?book\b/i.test(line.text),
+  );
   const articleType =
-    bookOutline === undefined
-      ? findArticleType(lines, sections, citation.journal)
-      : { type: "Book" as const, evidence: bookOutline };
+    chapter !== undefined
+      ? { type: "Other" as const, evidence: { label: chapter.text, page: chapter.page } }
+      : bookOutline === undefined
+        ? findArticleType(lines, sections, citation.journal)
+        : { type: "Book" as const, evidence: bookOutline };
   const report: PaperReport = {
     ...citation,
     doi: findDoi(lines, pdf.metadata.doi),
@@ -642,6 +732,8 @@ export function analyzePaper(pdf: PdfText, catalog?: JournalMetricCatalog): Pape
     issns,
     articleType: articleType.type,
     articleTypeEvidence: articleType.evidence,
+    preprintEvidence:
+      preprint === undefined ? undefined : { label: preprint.text, page: preprint.page },
     pageCount: pdf.pageCount,
     textlessPages: pdf.textlessPages,
     totalCharacters,
@@ -650,6 +742,7 @@ export function analyzePaper(pdf: PdfText, catalog?: JournalMetricCatalog): Pape
     references,
     figures,
     tables,
+    readingClue: findReadingClue(lines, [...figureCaptions, ...tableCaptions]),
     correspondingAuthors,
     affiliationCountries: findAffiliationCountries(affiliations),
     studySites: studySites.sites,

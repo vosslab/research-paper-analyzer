@@ -179,6 +179,8 @@ h2 {
 
 .report {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 0.75rem;
   max-inline-size: 65rem;
   padding-block-start: 0.25rem;
@@ -189,6 +191,15 @@ h2 {
   font-size: clamp(1.1rem, 2.4vw, 1.5rem);
   font-weight: 700;
   line-height: 1.25;
+}
+
+.preprint-note {
+  margin: 0.25rem 0 0;
+  color: var(--metric-ink);
+  background: var(--metric-fill);
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.35rem;
+  inline-size: fit-content;
 }
 
 .journal-line,
@@ -208,7 +219,6 @@ h2 {
   background: var(--metric-fill);
   font-size: 0.9rem;
   font-weight: 700;
-  white-space: nowrap;
 }
 
 .metric a {
@@ -281,6 +291,20 @@ h2 {
   align-items: center;
 }
 
+.section-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.section-page {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .section-label {
   overflow-wrap: anywhere;
   font-weight: 700;
@@ -309,11 +333,18 @@ h2 {
 }
 
 .w2-prompt {
-  margin: 0;
-  padding-inline-start: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
   border-inline-start: 0.3rem solid var(--accent);
-  font-size: clamp(1.05rem, 2vw, 1.25rem);
-  font-weight: 700;
+  border-radius: 0.35rem;
+  background: var(--surface);
+}
+
+.w2-prompt span {
+  flex: 1 1 32rem;
 }
 
 details {
@@ -329,6 +360,7 @@ summary {
 
 .details-content {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   gap: 1.1rem;
   padding-block: 0.5rem 1.5rem;
 }

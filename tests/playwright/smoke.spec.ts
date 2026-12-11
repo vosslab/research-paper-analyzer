@@ -82,6 +82,10 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   const sectionChart = report.getByRole("region", { name: "Section sizes" });
   await expect(sectionChart).toBeVisible();
   await expect(report).toContainText("METHODS");
+  await expect(sectionChart.locator(".section-page").first()).toHaveText("p. 1");
+  const prompt = report.getByRole("complementary");
+  await expect(prompt).toContainText("Figure 1 / PDF p. 1");
+  await expect(prompt).toContainText("Check the methods on PDF p. 1");
   await expect(sectionChart).not.toContainText("Measurement procedures");
   await expect(sectionChart).toContainText("References:");
   await expect(sectionChart.getByRole("list")).not.toContainText("REFERENCES");
@@ -227,4 +231,24 @@ test("follows the system theme and remembers an explicit choice", async ({ page 
   await expect.poll(background).toBe(light);
   await theme.selectOption({ label: "Dark" });
   await expect.poll(background).toBe(dark);
+});
+
+test("guides a student from a preprint review to a cited source", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Research-paper PDF").setInputFiles({
+    name: "review.pdf",
+    mimeType: "application/pdf",
+    buffer: makePaperPdf(
+      "Review Article",
+      "Figure 1",
+      false,
+      "bioRxiv preprint doi: 10.1101/example",
+    ),
+  });
+  await page.getByRole("button", { name: "Analyze PDF" }).click();
+  const report = page.getByTestId("paper-report");
+  await expect(report).toContainText("This copy is marked as a preprint");
+  await expect(report.getByRole("complementary")).toContainText("Trace a claim");
+  await report.locator("summary").click();
+  await expect(report.locator("details")).toContainText("Preprint notice on PDF page 1");
 });

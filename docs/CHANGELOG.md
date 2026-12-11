@@ -2,6 +2,12 @@
 
 ### Additions and New Features
 
+- Added caption-based W2 questions about comparisons, sample sizes, and variation. Reviews
+  prompt students to trace a claim. Explicit preprint notices appear beside the citation.
+- Added PDF start pages to the section chart and a responsive grid for expanded details.
+- Expanded article classification for publisher labels, book imprints, chapter cover sheets,
+  and separate supplements. The report displays specific labels such as Technical Note.
+
 - Added a System, Light, and Dark theme selector to Paper Snapshot. It follows the device
   setting by default and saves explicit choices in the browser.
 

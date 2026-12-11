@@ -35,7 +35,7 @@ const OTHER_SECTIONS =
 const NON_SECTION =
   /^(?:sections|contents|table of contents|key points|check for updates|review articles?|original articles?|research articles?|author contributions?|competing interests?|funding|conflicts? of interest|ethics statements?|(?:code|data) availability|supplement(?:ary|al) (?:materials?|information)|supporting information)$|^(?:(?:extended data )?(?:box|fig(?:ure)?\.?|table)\s+[\dS]|keywords?\s*:)/i;
 const CONTENTS = /^(?:table of )?contents$/i;
-const ISBN = /^ISBN(?:-1[03])?\s*:?\s*(?:97[89][ -]?)?(?:\d[ -]?){9}[\dX]\b/i;
+export const ISBN = /^ISBN(?:-1[03])?\s*:?\s*(?:97[89][ -]?)?(?:\d[ -]?){9}[\dX]\b/i;
 const ABSTRACT_SUBHEAD = /^(?:background|objectives?|aims?|methods?|results?|conclusions?)$/i;
 const FRONT_ABSTRACT_SUBHEAD =
   /^(?:objective|aim|purpose|design|setting|participants|main outcome measures)s?$/i;

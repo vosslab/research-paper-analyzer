@@ -7,7 +7,8 @@ section sizes, and figure and table counts at a glance. The PDF stays in the bro
 
 ## See a paper at a glance
 
-The section chart shows how much extracted text falls under each main heading. Open
+The section chart shows where each section starts in the PDF and how much text it contains.
+The reading prompt suggests a question to ask about a figure, table, or claim. Open
 **Show details** to find caption pages and subsection headings. In Huang and colleagues'
 preprint, Figure 2 is on PDF page 9 and Methods starts on page 33.
 [Huang and colleagues' 2022 bioRxiv preprint](https://doi.org/10.1101/2022.12.15.520488).
@@ -60,6 +61,10 @@ reports name accuracy separately.
 
 Only 10 PDFs had confirmed appended supplements. Five helped tune the detector, and
 17 additional supplement flags remain unverified.
+
+In the [article type follow-up](docs/active_plans/audits/paper_corpus_847/corrected_metrics.md#article-type-follow-up),
+the app matched 83 of 177 labeled papers (46.9%), up from 39 (22.0%). The other 94 had
+no explicit prediction. The benchmark groups many specialized formats under **Other**.
 
 ## Documentation
 

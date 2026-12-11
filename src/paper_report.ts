@@ -62,12 +62,14 @@ export type PaperReport = {
   issns: string[];
   articleType: ArticleType;
   articleTypeEvidence?: PageReference;
+  preprintEvidence?: PageReference;
   pageCount: number;
   textlessPages: number[];
   totalCharacters: number;
   sections: Section[];
   auxiliarySections?: Section[];
   references?: Section;
+  readingClue?: PageReference & { kind: "Variation" | "Sample size" | "Comparison" };
   figures: PageReference[];
   tables: PageReference[];
   correspondingAuthors: CorrespondingAuthor[];

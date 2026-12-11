@@ -470,3 +470,97 @@ test("recognizes vertical-bar figure and table caption delimiters", () => {
   assert.deepEqual(report.figures, [{ label: "Figure 3", page: 1 }]);
   assert.deepEqual(report.tables, [{ label: "Table 4", page: 1 }]);
 });
+
+test("reads publisher types despite spacing, page numbers, or access badges", () => {
+  for (const [text, type] of [
+    ["RESEARCH ARTICLES", "Research article"],
+    ["Research Article 1355", "Research article"],
+    ["R E S E A R C H  P A P E R S", "Research article"],
+    ["LETTERS TO NATURE", "Letter / correspondence"],
+    ["Systematic review and meta-analysis", "Review"],
+    ["Technical Note Open Access", "Other"],
+  ]) {
+    const report = analyzePaper(makePdf([line(1, text), line(2, "Methods"), line(3, "Results")]));
+    assert.equal(report.articleType, type);
+    assert.equal(report.articleTypeEvidence.label, text.replace(/\s+/g, " "));
+  }
+});
+
+test("keeps article labels separate from body headings and title fragments", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Research articles in biology", 18),
+      line(1, "Abstract", 14),
+      line(2, "Correspondence"),
+      line(2, "Review"),
+    ]),
+  );
+  assert.equal(report.articleType, "Undetermined");
+});
+
+test("selects a question from a main caption and preserves its printed location", () => {
+  for (const [text, kind] of [
+    ["Error bars indicate standard deviations.", "Variation"],
+    ["Measurements from 40 participants.", "Sample size"],
+    ["Response by group (n = 10).", "Sample size"],
+    ["Comparison of measurements across sites.", "Comparison"],
+  ]) {
+    const report = analyzePaper(
+      makePdf([line(1, "Figure 1. Overview of the study."), line(2, "Table 1. " + text)]),
+    );
+    assert.deepEqual(report.readingClue, { label: "Table 1", page: 2, kind });
+  }
+});
+
+test("ignores clues in prose and supplemental captions", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "Figure 1. Experimental setup."),
+      line(1, "We recruited 20 participants."),
+      line(2, "Supplementary Figure S1. Error bars indicate standard deviations."),
+    ]),
+  );
+  assert.equal(report.readingClue, undefined);
+});
+
+test("recognizes an imprint without suppressing sections or treating a cited ISBN as a book", () => {
+  const isbn = line(3, "ISBN 978-1-2345-6789-7");
+  const book = analyzePaper(
+    makePdf([line(1, "A guide to cells"), line(3, "Copyright 2020"), isbn]),
+  );
+  assert.equal(book.articleType, "Book");
+  assert.equal(book.articleTypeEvidence.page, 3);
+  const paper = analyzePaper(makePdf([line(1, "Research article"), line(3, "References"), isbn]));
+  assert.equal(paper.articleType, "Research article");
+});
+
+test("accepts a delayed explicit masthead and distinguishes a supplement cover", () => {
+  const paper = analyzePaper(makePdf([line(1, "Abstract"), line(1, "RESEARCH ARTICLE")]));
+  assert.equal(paper.articleType, "Research article");
+  const supplement = analyzePaper(makePdf([line(1, "Supplemental Data"), line(2, "Results")]));
+  assert.equal(supplement.articleType, "Other");
+  assert.equal(supplement.articleTypeEvidence.label, "Supplemental Data");
+});
+
+test("separates the uploaded version from the article type and cited preprints", () => {
+  const notice = "bioRxiv preprint doi: 10.1101/example";
+  const report = analyzePaper(makePdf([line(1, notice), line(1, "Review Article")]));
+  assert.equal(report.preprintEvidence.label, notice);
+  assert.equal(report.articleType, "Review");
+  const published = analyzePaper(
+    makePdf([line(1, "We cited a bioRxiv preprint"), line(4, notice)]),
+  );
+  assert.equal(published.preprintEvidence, undefined);
+});
+
+test("a publisher chapter notice takes precedence over the parent book's imprint", () => {
+  const report = analyzePaper(
+    makePdf([
+      line(1, "This chapter was originally published in the book Example"),
+      line(1, "ISBN 978-1-2345-6789-7"),
+      line(2, "Contents"),
+    ]),
+  );
+  assert.equal(report.articleType, "Other");
+  assert.equal(report.articleTypeEvidence.page, 1);
+});

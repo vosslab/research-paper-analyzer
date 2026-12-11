@@ -18,6 +18,19 @@ another accessible copy when the app reports that text was not found or could no
 
 ## Read the summary
 
+Page numbers in the chart and reading prompt count from the first page of the PDF, including
+any cover sheet. Use them to find the passage in your own PDF viewer.
+
+For W2, read the suggested caption and look for the method that produced the data. The app
+looks for clues in the first line of a main figure or table caption. A comparison suggests
+asking what differs between groups. A sample size suggests asking what counts as one
+observation. For error bars, check what the authors say the bars represent. If the app
+misses a clue, choose another caption or start with a result.
+
+For a review, trace a claim to a study it cites. A preprint notice refers to the copy you
+opened. Check whether a peer-reviewed version exists. The app only recognizes some explicit
+first-page notices, so an absent notice cannot establish publication status.
+
 The section bars use extracted character counts and the paper's detected main headings. Subsection
 text counts toward its parent section. Detected subsection headings and page numbers appear in
 **Show details**. References, figure/table-caption blocks, and supplement blocks stay outside the
