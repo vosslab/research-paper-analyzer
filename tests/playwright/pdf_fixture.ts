@@ -14,6 +14,7 @@ export function makePaperPdf(title: string, figureLabel = "Figure 1"): Buffer {
     "ABSTRACT",
     "The authors report measurements from a controlled experiment.",
     "METHODS",
+    "Measurement procedures",
     "Procedures measured growth in samples collected in Canada.",
     "RESULTS",
     `${figureLabel}. Measurements from the authors' experiment.`,
@@ -27,6 +28,10 @@ export function makePaperPdf(title: string, figureLabel = "Figure 1"): Buffer {
     if (index > 0) stream.push("0 -36 Td");
     if (index === 0) stream.push("/F1 20 Tf");
     if (index === 1) stream.push("/F1 12 Tf");
+    if (line === "METHODS") stream.push("/F2 12 Tf");
+    if (line === "Procedures measured growth in samples collected in Canada.") {
+      stream.push("/F1 12 Tf");
+    }
     stream.push(`(${escapePdfText(line)}) Tj`);
   });
   stream.push("ET");
@@ -34,10 +39,11 @@ export function makePaperPdf(title: string, figureLabel = "Figure 1"): Buffer {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 7 0 R >> >> /Contents 4 0 R >>",
     `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     `<< /Title (${escapePdfText(title)}) >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
   ];
   let pdf = "%PDF-1.4\n";
   const offsets = [0];

@@ -14,9 +14,9 @@ whether to read it closely.
 
 ## Design philosophy
 
-Apply Keep It Simple and the scientific method. The first implementation uses a small extraction
-pipeline and fixed sample data. It compares the Huang research article with the Beydag-Tasöz review
-in the browser before adding layout handling beyond demonstrated failures.
+Apply Keep It Simple and the scientific method. The implementation starts with a small extraction
+pipeline and fixed sample data, then compares a Huang preprint and the Beydag-Tasoz review in the
+browser before adding layout handling beyond demonstrated failures.
 
 ## Scope
 
@@ -42,9 +42,10 @@ does not upload PDF bytes or extracted text.
 
 ## Current state summary
 
-The repository supplies strict TypeScript checks, an esbuild Pages build, and Playwright. The initial
-application source is being added. `deploy-pages.yml` remains an inactive root template until a
-maintainer activates it.
+The application now has local PDF extraction, paper analysis, a one-screen renderer, and a dated
+OpenAlex catalog. `deploy-pages.yml` remains a root template, not an active public Pages workflow.
+Final browser evidence is recorded below; one review heading remains a documented extraction
+estimate.
 
 ## Architecture boundaries and ownership
 
@@ -79,7 +80,7 @@ maintainer activates it.
 | M3 | Calculate paper stats | Recognize sections, count characters, and locate captions. | Counts and labels remain conservative when extraction is incomplete. |
 | M4 | Build journal metrics | Generate and match a compact dated catalog. | Matched journals show a sourced metric. |
 | M5 | Render sample summary | Build the summary from planned sample data before PDF wiring. | The summary is scan-friendly with Details closed. |
-| M6 | Compare course papers | Run Huang and Beydag-Tasöz through the app. | Check whether the review chart is too tall to scan and record the outcome. |
+| M6 | Compare course papers | Run Huang and Beydag-Tasoz through the app. | Check whether the review chart is too tall to scan and record the outcome. |
 | M7 | Verify Pages artifact | Run type, Node, browser, Python, and build checks. | A locally served production artifact works at the project subpath. |
 
 Parallel-plan ready: yes. M2 and M4 do not share mutable product files after the report contract is
@@ -88,7 +89,7 @@ available. M5 starts from sample data and joins live analysis after M3.
 ## Test and verification strategy
 
 - Use a synthetic PDF fixture for deterministic section, caption, and replacement-file checks.
-- Use Huang and Beydag-Tasöz as manual-style browser evidence, then retain only automated checks
+- Use Huang and Beydag-Tasoz as manual-style browser evidence, then retain only automated checks
   that protect stable behavior.
 - Confirm Details is closed initially, keyboard-operable, and exposes the same values as the
   summary.
@@ -101,17 +102,18 @@ available. M5 starts from sample data and joins live analysis after M3.
 
 | Risk | Impact | Trigger | Owner | Mitigation |
 | --- | --- | --- | --- | --- |
-| Complex review headings make the chart too tall | The first screen stops being scannable | Beydag-Tasöz comparison | Summary owner | Measure the rendered chart and collapse low-level headings only if the comparison supports it. |
+| Complex review headings make the chart too tall | The first screen stops being scannable | Beydag-Tasoz comparison | Summary owner | Measure the rendered chart and collapse low-level headings only if the comparison supports it. |
 | PDF layout changes text order | Counts or evidence pages become misleading | Sample comparison fails | Extraction owner | Mark the affected data partial or unavailable. |
 | Journal match is ambiguous | Metric could be assigned to the wrong journal | Duplicate normalized titles | Catalog owner | Match ISSN first and leave ambiguous title-only matches unavailable. |
 
 ## Rollout and release checklist
 
-- [ ] Build and inspect the summary from sample data.
-- [ ] Compare Huang and Beydag-Tasöz in the browser.
-- [ ] Run the repository checks and Pages build.
-- [ ] Serve `dist/` beneath the repository project path and run the browser smoke check.
-- [ ] Record results in `docs/CHANGELOG.md` and this ledger.
+- [x] Build and inspect the summary from sample data.
+- [x] Compare Huang and Beydag-Tasoz in the browser.
+- [x] Complete the focused first-page Abstract filtering correction.
+- [x] Rerun the final repository checks and Pages build.
+- [x] Serve `dist/` beneath the repository project path and run the final browser smoke check.
+- [x] Record results in `docs/CHANGELOG.md` and this ledger.
 
 ## Documentation close-out requirements
 
@@ -124,10 +126,24 @@ available. M5 starts from sample data and joins live analysis after M3.
 
 | Workstream | State | Evidence | Next action |
 | --- | --- | --- | --- |
-| Shared report contract | Complete | Type check reported by implementation owner | Integrate with analysis |
-| PDF normalization and fixtures | Active | Pending | PDF loader and course-fixture owners produce comparable local inputs |
-| Semantics and Node checks | Active | Pending | Paper-analysis owner runs the synthetic fixture |
-| Journal catalog | Active | Pending | Metrics owner generates and tests OpenAlex matching |
-| Summary and controller | Active | Pending | Summary and PDF-loader owners render sample data and inspect chart height |
-| Browser verification | Pending | Pending | Browser-test owner runs the built application |
-| Final integration | Pending | Pending | Manager runs release checks and records outcomes |
+| Shared report contract | Complete | Strict TypeScript report values drive analysis and rendering | None |
+| PDF normalization and fixtures | Complete | Synthetic fixture plus the Huang and Beydag-Tasoz born-digital PDFs | One known review-heading heuristic limitation is documented below |
+| Semantics and Node checks | Complete | Final `check_codebase.sh`: 10 Node tests passed; five pre-existing `tools/html_to_pdf.mjs` no-console warnings remain | None |
+| Journal catalog | Complete | OpenAlex Sources catalog: 2026-10-14 snapshot, 2025 metric | Refresh before a later offering if needed |
+| Summary and controller | Complete | Final compact view keeps summary, prompt, and closed Details within 1366 x 768 | None |
+| Browser comparison | Complete | Chromium subpath comparison: Huang five headings, Beydag-Tasoz six; screenshot `output_review/course_comparison.webp` | None |
+| Browser verification | Complete | Playwright smoke passed in Chromium, Firefox, and WebKit, including delayed OpenAlex loading | None |
+| Final integration | Complete | `build_github_pages.sh`, clean scratch `npm ci`, and 974 Python tests passed; newest `dist/` and 1440 x 988 screenshot validated | None |
+
+## Comparison observations
+
+- The Huang fixture is the official 2022 bioRxiv preprint, not its later published journal version.
+- The Beydag-Tasoz fixture is the published 2023 review.
+- After the focused correction, the adjacent compact comparison extracted five Huang headings and
+  six Beydag-Tasoz headings. Huang's corresponding author is Qiao Zhou; Beydag-Tasoz's is Anne
+  Grapin-Botton. Huang Figure 2 is on PDF page 9 and Methods on page 33.
+- The review summary, W2 prompt, and closed Details fit at 1366 x 768 (report bottom y=719); the
+  390 px mobile view had no horizontal overflow.
+- The PDF heuristic still misses Beydag-Tasoz's printed top-level `Connecting organs and cell
+  types` heading. This one known limitation is reported as an extraction estimate, rather than
+  claiming complete heading detection.

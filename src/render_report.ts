@@ -30,14 +30,36 @@ function createCitation(report: PaperReport, metric?: JournalMetric): HTMLElemen
   titleElement.id = "paper-summary-title";
   citation.append(titleElement);
 
-  const journalParts = [report.journal, report.year?.toString()].filter(isDefined);
   const journalLine = createElement("p", "journal-line");
-  journalLine.append(journalParts.join(" | ") || "Journal and year not detected");
-  if (metric !== undefined) {
-    journalLine.append(" ", createMetric(metric));
-  }
+  const journal = report.journal ?? "Journal not detected";
+  const year = report.year?.toString() ?? "Year not detected";
+  journalLine.append(`${journal} | ${year}`);
+  journalLine.append(" ", createMetricSlot(metric));
   citation.append(journalLine);
   return citation;
+}
+
+export function renderJournalMetric(container: HTMLElement, metric: JournalMetric): void {
+  for (const metricSlot of container.querySelectorAll<HTMLElement>(
+    '[data-testid="journal-metric"]',
+  )) {
+    metricSlot.replaceChildren(createMetric(metric));
+  }
+  for (const sourceSlot of container.querySelectorAll<HTMLElement>(
+    '[data-testid="journal-metric-source"]',
+  )) {
+    sourceSlot.hidden = false;
+    sourceSlot.replaceChildren(createMetricSource(metric));
+  }
+}
+
+function createMetricSlot(metric?: JournalMetric): HTMLElement {
+  const metricSlot = createElement("span");
+  metricSlot.dataset.testid = "journal-metric";
+  if (metric !== undefined) {
+    metricSlot.append(createMetric(metric));
+  }
+  return metricSlot;
 }
 
 function createMetric(metric: JournalMetric): HTMLElement {
@@ -90,7 +112,7 @@ function createSectionChart(report: PaperReport): HTMLElement {
   chartHeading.append(title, total);
   chart.append(chartHeading);
 
-  const chartedSections = report.sections.filter(isNotReferences);
+  const chartedSections = report.sections;
   if (chartedSections.length === 0) {
     chart.append(createTextElement("p", "detail-muted", "Sections were not detected."));
   } else {
@@ -197,7 +219,7 @@ function createDetails(report: PaperReport, metric?: JournalMetric): HTMLElement
 function createSectionDetails(report: PaperReport): HTMLElement {
   const section = createDetailSection("Sections");
   const list = createElement("ul", "detail-list");
-  const chartTotal = sumCharacters(report.sections.filter(isNotReferences));
+  const chartTotal = sumCharacters(report.sections);
   list.append(
     createTextElement(
       "li",
@@ -206,13 +228,21 @@ function createSectionDetails(report: PaperReport): HTMLElement {
     ),
   );
   for (const item of report.sections) {
-    list.append(
-      createTextElement(
-        "li",
-        "",
-        `${item.heading}, pages ${formatPageRange(item.page, item.endPage)}`,
-      ),
+    const entry = createTextElement(
+      "li",
+      "",
+      `${item.heading}, pages ${formatPageRange(item.page, item.endPage)}`,
     );
+    if (item.subsections.length > 0) {
+      const subsections = createElement("ul", "detail-list");
+      for (const subsection of item.subsections) {
+        subsections.append(
+          createTextElement("li", "detail-muted", `${subsection.label}, page ${subsection.page}`),
+        );
+      }
+      entry.append(subsections);
+    }
+    list.append(entry);
   }
   if (report.references !== undefined) {
     list.append(
@@ -222,12 +252,6 @@ function createSectionDetails(report: PaperReport): HTMLElement {
         `References, pages ${formatPageRange(report.references.page, report.references.endPage)}`,
       ),
     );
-  }
-  if (report.methodsSubsections.length > 0) {
-    list.append(createTextElement("li", "", "Methods subsections:"));
-    for (const method of report.methodsSubsections) {
-      list.append(createTextElement("li", "detail-muted", `${method.label}, page ${method.page}`));
-    }
   }
   section.append(list);
   return section;
@@ -325,17 +349,29 @@ function createCitationDetails(report: PaperReport, metric?: JournalMetric): HTM
       createTextElement("li", "detail-muted", "No DOI or PMID detected for a PubMed lookup."),
     );
   }
-  if (metric !== undefined) {
-    const source = document.createElement("a");
-    source.className = "citation-link";
-    source.href = metric.url;
-    source.target = "_blank";
-    source.rel = "noreferrer";
-    source.textContent = `OpenAlex journal metric source (snapshot: ${metric.snapshotDate})`;
-    list.append(createElementWithChild("li", source));
-  }
+  list.append(createMetricSourceSlot(metric));
   section.append(list);
   return section;
+}
+
+function createMetricSourceSlot(metric?: JournalMetric): HTMLElement {
+  const sourceSlot = createElement("li");
+  sourceSlot.dataset.testid = "journal-metric-source";
+  sourceSlot.hidden = metric === undefined;
+  if (metric !== undefined) {
+    sourceSlot.append(createMetricSource(metric));
+  }
+  return sourceSlot;
+}
+
+function createMetricSource(metric: JournalMetric): HTMLElement {
+  const source = document.createElement("a");
+  source.className = "citation-link";
+  source.href = metric.url;
+  source.target = "_blank";
+  source.rel = "noreferrer";
+  source.textContent = `OpenAlex journal metric source (snapshot: ${metric.snapshotDate})`;
+  return source;
 }
 
 function createDetailSection(heading: string): HTMLElement {
@@ -362,14 +398,6 @@ function createElementWithChild(tagName: string, child: HTMLElement): HTMLElemen
   const element = document.createElement(tagName);
   element.append(child);
   return element;
-}
-
-function isDefined(value: string | undefined): value is string {
-  return value !== undefined;
-}
-
-function isNotReferences(section: Section): boolean {
-  return !/^references?$/i.test(section.heading.trim());
 }
 
 function sumCharacters(sections: Section[]): number {

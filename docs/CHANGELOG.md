@@ -2,12 +2,61 @@
 
 ### Additions and New Features
 
-- Added the active plan and usage guidance for the local research-paper analyzer.
+- Added the browser-only Paper snapshot application for BIOL 301 paper selection.
+- Added local PDF text extraction, a concise paper-statistics summary, and an optional closed
+  details disclosure with section, caption, author, and citation evidence.
+- Added a committed OpenAlex journal catalog, a refresh command, and dated two-year mean
+  citedness when a journal match is available.
+- Added focused analysis and browser fixtures, including a text-readable synthetic PDF.
 
 ### Behavior or Interface Changes
 
-- Defined a one-screen paper-statistics summary with section bars and on-demand details.
+- The first view is a scan-friendly summary: citation, four values, section-size bars, author and
+  location lines, and the W2 reading prompt. Details remain closed until a student opens them.
+- PDF bytes and extracted text stay in the browser. PubMed is an optional external link that a
+  student opens from a detected public DOI or PMID.
+- Section and total character values are extracted-text estimates. Figure and table values are
+  main-article caption estimates; image-only or poorly extractable pages are reported as partial.
+- The shipped OpenAlex catalog has a 2026-10-14 source snapshot and displays the 2025
+  `2yr_mean_citedness` metric. It is context, not a prestige tier or paper recommendation.
+
+### Fixes and Maintenance
+
+- Count subsection text toward its parent in the chart. Show detected subsection headings and
+  pages under their parent in the details. Screen section candidates for running headers, table
+  cells, and body text.
+- Read the citation from the article's opening pages and use publication evidence for the year.
+  Recognize a repository cover sheet and screen embedded titles for production identifiers.
+- Recognize explicit thesis wording and additional publisher article-type labels. Figure and
+  table counts still appear when section boundaries are uncertain.
 
 ### Decisions and Failures
 
-- Deferred OCR and extended PDF interpretation until sample-paper evidence supports them.
+- Kept OCR and extended PDF interpretation out of scope. The public first release supports
+  born-digital, selectable-text PDFs and asks students to use another accessible copy when text
+  cannot be extracted.
+- Kept `deploy-pages.yml` as a root workflow template; no public Pages deployment is enabled by
+  this change.
+- The initial published-review comparison produced 19 chart rows and a 1001 px chart because
+  prose and nested headings were mistaken for top-level sections. The first on-screen comparison
+  also led to a more compact summary header. The focused correction resolved that chart-height
+  failure without a larger redesign.
+- The comparison fixtures are the official Huang bioRxiv 2022 preprint and the Beydag-Tasoz
+  published 2023 review. The app presents the selected PDF's own citation rather than treating a
+  preprint as its later journal version.
+
+### Verification
+
+- Final `./build_github_pages.sh` passed. A clean scratch `npm ci` passed, and the generated
+  `dist/` artifact was verified; public Pages publication remains outside this change.
+- Final `./check_codebase.sh` passed its 10 Node tests. It reports five pre-existing no-console
+  warnings in `tools/html_to_pdf.mjs`.
+- Final Playwright smoke checks passed in Chromium, Firefox, and WebKit, including the delayed
+  OpenAlex catalog state. `source source_me.sh && python3 -m pytest tests/ -q` passed 974 tests.
+- The Chromium course comparison under the repository subpath extracted five Huang headings and
+  six Beydag-Tasoz headings, found Qiao Zhou and Anne Grapin-Botton as corresponding authors,
+  and located Huang Figure 2 on PDF page 9 and Methods on page 33. The evidence screenshot is
+  `output_review/course_comparison.webp`.
+- At 1366 x 768, the review's summary, W2 prompt, and closed Details fit on screen; at 390 px,
+  it had no horizontal overflow. One printed Beydag-Tasoz top-level heading, `Connecting organs
+  and cell types`, remains undetected by the PDF heuristic and is treated as an estimate.

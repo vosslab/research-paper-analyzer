@@ -1,7 +1,7 @@
 import { analyzePaper } from "./analyze_paper.js";
 import { findJournalMetric, loadJournalMetrics } from "./journal_metrics.js";
 import { describePdfError, extractPdfText } from "./pdf_text.js";
-import { renderReport } from "./render_report.js";
+import { renderJournalMetric, renderReport } from "./render_report.js";
 
 function requiredElement<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -110,22 +110,16 @@ function setupAnalysis(): void {
 
       setStatus(status, "Summarizing paper...");
       const paper = analyzePaper(pdf);
-      let metric;
-      if (paper.journal !== undefined || paper.issns.length > 0) {
-        try {
-          const catalog = await loadJournalMetrics(controller.signal);
-          metric = findJournalMetric(catalog, { journal: paper.journal, issns: paper.issns });
-        } catch {
-          // The paper summary remains useful when the optional local metric file is absent.
-        }
-      }
       if (!isCurrent()) {
         return;
       }
 
-      renderReport(reportContainer, paper, metric);
+      renderReport(reportContainer, paper);
       setReportVisible(reportContainer, true);
       setStatus(status, "Analysis complete. This PDF stayed in your browser.");
+      if (canLookUpJournalMetric(paper)) {
+        void addJournalMetric(paper, controller, run);
+      }
     } catch (error: unknown) {
       if (!isCurrent() || controller.signal.aborted) {
         return;
@@ -139,6 +133,31 @@ function setupAnalysis(): void {
           submitButton.disabled = false;
         }
       }
+    }
+  }
+
+  function canLookUpJournalMetric(paper: ReturnType<typeof analyzePaper>): boolean {
+    const hasJournal = paper.journal !== undefined && paper.journal.trim().length > 0;
+    const hasIssn = paper.issns.some((issn) => issn.trim().length > 0);
+    return hasJournal || hasIssn;
+  }
+
+  async function addJournalMetric(
+    paper: ReturnType<typeof analyzePaper>,
+    controller: AbortController,
+    run: number,
+  ): Promise<void> {
+    try {
+      const catalog = await loadJournalMetrics(controller.signal);
+      if (activeRun !== run) {
+        return;
+      }
+      const metric = findJournalMetric(catalog, { journal: paper.journal, issns: paper.issns });
+      if (metric !== undefined) {
+        renderJournalMetric(reportContainer, metric);
+      }
+    } catch {
+      // The paper summary remains useful when the optional local metric file is absent.
     }
   }
 }

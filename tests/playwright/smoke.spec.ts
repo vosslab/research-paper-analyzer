@@ -6,8 +6,39 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   page,
   baseURL,
 }) => {
+  let holdCatalog = true;
+  let releaseCatalog: (() => void) | undefined;
+  let catalogRequestedResolve: (() => void) | undefined;
+  const catalogRequested = new Promise<void>((resolve) => {
+    catalogRequestedResolve = resolve;
+  });
   await page.goto("/");
   const origin = new URL(baseURL ?? page.url()).origin;
+  const catalogUrl = new URL("journal_metrics.json", origin).toString();
+  await page.route(catalogUrl, async (route) => {
+    if (holdCatalog) {
+      catalogRequestedResolve?.();
+      await new Promise<void>((resolve) => {
+        releaseCatalog = resolve;
+      });
+    }
+    await route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        citationSource: "OpenAlex",
+        snapshotDate: "2026-10-14",
+        citationYear: 2025,
+        journals: [
+          {
+            id: "S123",
+            title: "Journal of Browser Biology",
+            issns: [],
+            value: 4.25,
+          },
+        ],
+      }),
+    });
+  });
   const externalRequests: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).origin !== origin) {
@@ -24,6 +55,7 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await page.getByRole("button", { name: "Analyze PDF" }).click();
 
   const report = page.getByTestId("paper-report");
+  await catalogRequested;
   await expect(report).toBeVisible();
   await expect(page.locator("#analysis-status")).toHaveText(
     "Analysis complete. This PDF stayed in your browser.",
@@ -39,6 +71,7 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   const sectionChart = report.getByRole("region", { name: "Section sizes" });
   await expect(sectionChart).toBeVisible();
   await expect(report).toContainText("METHODS");
+  await expect(sectionChart).not.toContainText("Measurement procedures");
   await expect(sectionChart).toContainText("References:");
   await expect(sectionChart.getByRole("list")).not.toContainText("REFERENCES");
 
@@ -48,10 +81,23 @@ test("summarizes a local PDF, keeps supporting evidence closed, and replaces the
   await summary.focus();
   await page.keyboard.press("Space");
   await expect(details).toHaveAttribute("open", "");
+  await expect(details.getByText("Measurement procedures, page 1")).toBeVisible();
   await expect(details).toContainText("Figure 1, page 1");
   await expect(
     details.getByRole("link", { name: /Check citation in PubMed \(DOI:/ }),
   ).toHaveAttribute("href", /pubmed\.ncbi\.nlm\.nih\.gov/);
+  await expect(summary).toBeFocused();
+  holdCatalog = false;
+  if (releaseCatalog === undefined) {
+    throw new Error("The journal metric request was not held.");
+  }
+  releaseCatalog();
+  await expect(report.getByTestId("journal-metric")).toHaveText("2-year citedness 4.25 (2025)");
+  await expect(report.getByTestId("journal-metric-source")).toContainText(
+    "OpenAlex journal metric source (snapshot: 2026-10-14)",
+  );
+  await expect(details).toHaveAttribute("open", "");
+  await expect(summary).toBeFocused();
   expect(externalRequests).toEqual([]);
 
   await input.setInputFiles({

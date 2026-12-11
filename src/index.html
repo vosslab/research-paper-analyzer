@@ -12,24 +12,28 @@
   </head>
   <body>
     <main class="page-shell">
-      <header class="site-header">
-        <p class="eyebrow">BIOL 301</p>
-        <h1>Paper snapshot</h1>
-      </header>
+      <header class="app-header">
+        <div class="site-header">
+          <p class="eyebrow">BIOL 301</p>
+          <h1>Paper snapshot</h1>
+        </div>
 
-      <form id="pdf-form" class="file-form">
-        <label for="pdf-file">Research-paper PDF</label>
-        <p id="pdf-file-help">The PDF stays in your browser.</p>
-        <input
-          id="pdf-file"
-          name="pdf-file"
-          type="file"
-          accept=".pdf,application/pdf"
-          aria-describedby="pdf-file-help"
-          required
-        />
-        <button type="submit">Analyze PDF</button>
-      </form>
+        <form id="pdf-form" class="file-form">
+          <div class="file-label">
+            <label for="pdf-file">Research-paper PDF</label>
+            <p id="pdf-file-help">Stays in your browser.</p>
+          </div>
+          <input
+            id="pdf-file"
+            name="pdf-file"
+            type="file"
+            accept=".pdf,application/pdf"
+            aria-describedby="pdf-file-help"
+            required
+          />
+          <button type="submit">Analyze PDF</button>
+        </form>
+      </header>
 
       <p id="analysis-status" class="analysis-status" role="status"></p>
       <div id="paper-report" hidden></div>

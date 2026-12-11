@@ -7,21 +7,32 @@
 3. Scan the citation, four summary values, and section chart.
 4. Decide whether a figure or table looks worth understanding and whether the paper explains how
    the authors obtained those data.
-5. Open **Show details** when you need caption pages, Methods headings, author notes, or evidence.
+5. Open **Show details** for caption pages, subsection headings, author notes, or evidence.
 
 The app analyzes the selected file in the browser. It does not upload the PDF, its filename, or its
 extracted text. A link to PubMed opens only after you choose it and contains a public DOI or PMID.
 
+Use a complete, born-digital PDF with selectable text. The app does not perform OCR, so an
+image-only scan, protected file, or unusually encoded PDF may not yield a useful summary. Choose
+another accessible copy when the app reports that text was not found or could not be read.
+
 ## Read the summary
 
-The section bars use extracted character counts, so a longer bar indicates more extracted text in
-that section. The chart preserves the paper's printed headings. References appear separately so
-their length does not make the research sections look larger.
+The section bars use extracted character counts and the paper's detected main headings. Subsection
+text counts toward its parent section. Detected subsection headings and page numbers appear in
+**Show details**. References have a separate count.
+
+The citation comes from the selected PDF. Check an uncertain title, journal, or year against the
+article's first page before applying the assignment's date requirement. A preprint can have a
+different year from its published version.
 
 Figure and table values are estimates from captions in the main article. Values may read **Partial**
-when a PDF has unreadable pages or a layout that does not yield reliable text. The journal value is
-OpenAlex's dated two-year mean citedness. It provides journal context and does not decide whether a
-paper fits the assignment.
+when a PDF has unreadable pages or a layout that does not yield reliable text. A detected author,
+location, article type, or section heading is also a clue to check, not a replacement for reading.
+
+The journal value is OpenAlex's dated two-year mean citedness. The committed catalog currently
+uses an OpenAlex Sources snapshot dated 2026-10-14 and reports the 2025 metric. It provides journal
+context and does not decide whether a paper fits the assignment.
 
 ## Maintain journal data
 
@@ -33,3 +44,9 @@ node devel/refresh_journal_metrics.mjs
 
 The refresh script records the OpenAlex snapshot date in the catalog. Re-run the focused journal
 matching test and the normal project checks after refreshing.
+
+## Publish the site
+
+The repository does not currently publish a public site. `deploy-pages.yml` is a root workflow
+template for a maintainer to activate after local verification; it is not an active workflow under
+`.github/workflows/`.

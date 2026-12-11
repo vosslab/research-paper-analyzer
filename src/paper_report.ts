@@ -24,6 +24,7 @@ export type Section = {
   page: number;
   endPage: number;
   characters: number;
+  subsections: PageReference[];
 };
 
 export type PageReference = {
@@ -42,6 +43,7 @@ export type ArticleType =
   | "Likely research article"
   | "Review"
   | "Letter / correspondence"
+  | "Thesis / dissertation"
   | "Other"
   | "Undetermined";
 
@@ -59,7 +61,6 @@ export type PaperReport = {
   totalCharacters: number;
   sections: Section[];
   references?: Section;
-  methodsSubsections: PageReference[];
   figures: PageReference[];
   tables: PageReference[];
   correspondingAuthors: CorrespondingAuthor[];

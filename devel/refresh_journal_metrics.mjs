@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Build the browser-sized journal metric catalog from OpenAlex's public Sources snapshot.
 
 import { createWriteStream } from "node:fs";

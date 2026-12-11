@@ -1,12 +1,18 @@
+import { findCitation } from "./paper_citation.js";
 import type {
   ArticleType,
   CorrespondingAuthor,
   PageReference,
   PaperReport,
   PdfText,
-  Section,
   TextLine,
 } from "./paper_report.ts";
+import {
+  countCharacters,
+  findSections,
+  isMethodsHeading,
+  isResultsHeading,
+} from "./paper_sections.js";
 
 type Country = {
   name: string;
@@ -51,70 +57,12 @@ const COUNTRIES: Country[] = [
   },
 ];
 
-const KNOWN_SECTION_NAMES =
-  /^(abstract|introduction|background|methods?|materials and methods|experimental procedures|procedures|online methods|results?( and discussion)?|discussion|conclusions?|acknowledg(e)?ments?|references|bibliography)$/i;
-const METHOD_SECTION_NAMES =
-  /^(methods?|materials and methods|experimental procedures|procedures|online methods)$/i;
-const REFERENCE_SECTION_NAMES = /^(references|bibliography)$/i;
 const DATA_VERBS =
   /\b(measured|quantified|assessed|observed|recorded|collected|tested|analy[sz]ed|detected|sequenced)\b/i;
-
-type HeadingLine = {
-  lineIndex: number;
-  page: number;
-  text: string;
-};
 
 function normalizedText(value: string): string {
   const normalized = value.normalize("NFC").replace(/\s+/g, " ").trim();
   return normalized;
-}
-
-function cleanHeading(value: string): string {
-  const withoutNumber = value.replace(/^\s*(?:\d+(?:\.\d+)*[.)]?|[IVXLC]+[.)])\s+/, "");
-  const cleaned = withoutNumber.replace(/\s+/g, " ").trim();
-  return cleaned;
-}
-
-function isAllCapsHeading(value: string): boolean {
-  const letters = value.replace(/[^A-Za-z]/g, "");
-  const result = letters.length > 3 && letters === letters.toUpperCase();
-  return result;
-}
-
-function isHeadingLine(line: TextLine, medianSize: number, headingFonts: Set<string>): boolean {
-  const text = normalizedText(line.text);
-  if (text.length === 0 || text.length > 90 || /[.!?]$/.test(text)) {
-    return false;
-  }
-  const heading = cleanHeading(text);
-  if (KNOWN_SECTION_NAMES.test(heading) || isAllCapsHeading(heading)) {
-    return true;
-  }
-  const looksLikeSubheading =
-    medianSize >= 4 &&
-    line.size >= medianSize * 1.2 &&
-    heading.split(/\s+/).length <= 8 &&
-    /^[A-Z][A-Za-z0-9 ,/()'-]+$/.test(heading) &&
-    (headingFonts.size === 0 || (line.fontName !== undefined && headingFonts.has(line.fontName)));
-  return looksLikeSubheading;
-}
-
-function median(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const sorted = [...values].sort(compareNumbers);
-  const middle = Math.floor(sorted.length / 2);
-  const lower = sorted[middle - 1] ?? 0;
-  const upper = sorted[middle] ?? lower;
-  const value = sorted.length % 2 === 0 ? (lower + upper) / 2 : upper;
-  return value;
-}
-
-function compareNumbers(first: number, second: number): number {
-  const difference = first - second;
-  return difference;
 }
 
 function readableLines(pdf: PdfText): TextLine[] {
@@ -128,113 +76,15 @@ function readableLines(pdf: PdfText): TextLine[] {
   return lines;
 }
 
-function findHeadings(lines: TextLine[]): HeadingLine[] {
-  const medianSize = median(lines.map((line) => line.size).filter((size) => size > 0));
-  const headingFonts = new Set(
-    lines
-      .filter((line) => KNOWN_SECTION_NAMES.test(cleanHeading(normalizedText(line.text))))
-      .map((line) => line.fontName)
-      .filter((fontName): fontName is string => fontName !== undefined),
-  );
-  const headings: HeadingLine[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (line !== undefined && isHeadingLine(line, medianSize, headingFonts)) {
-      headings.push({ lineIndex: index, page: line.page, text: cleanHeading(line.text) });
-    }
-  }
-  return headings;
-}
-
-function charactersBetween(lines: TextLine[], start: number, end: number): number {
-  const content = lines
-    .slice(start, end)
-    .map((line) => line.text)
-    .join(" ");
-  const count = Array.from(content).length;
-  return count;
-}
-
-function buildSections(
-  lines: TextLine[],
-  headings: HeadingLine[],
-): { sections: Section[]; references?: Section } {
-  const sections: Section[] = [];
-  let references: Section | undefined;
-  const firstContentHeading = headings.find((heading) =>
-    /^(abstract|introduction|background|methods?|results?( and discussion)?)$/i.test(heading.text),
-  );
-  const firstContentIndex = firstContentHeading?.lineIndex ?? Number.POSITIVE_INFINITY;
-  const abstractOnFirstPage = headings.find(
-    (heading) => /^abstract$/i.test(heading.text) && heading.page === 1,
-  );
-  const topLevelHeadings = headings.filter((heading, index) => {
-    const priorHeading = headings[index - 1];
-    const isFirstPageTableOfContents =
-      abstractOnFirstPage !== undefined &&
-      heading.page === 1 &&
-      heading.lineIndex > abstractOnFirstPage.lineIndex;
-    return (
-      heading.lineIndex >= firstContentIndex &&
-      !isFirstPageTableOfContents &&
-      !/^(sections|key points|check for updates|review article|original article|box \d+)$/i.test(
-        heading.text,
-      ) &&
-      !/^box \d+$/i.test(priorHeading?.text ?? "")
-    );
-  });
-
-  for (let index = 0; index < topLevelHeadings.length; index += 1) {
-    const heading = topLevelHeadings[index];
-    const nextHeading = topLevelHeadings[index + 1];
-    if (heading === undefined) {
-      continue;
-    }
-    const endIndex = nextHeading?.lineIndex ?? lines.length;
-    const finalLine = lines[lines.length - 1];
-    const endPage = nextHeading?.page ?? finalLine?.page ?? heading.page;
-    const section: Section = {
-      heading: heading.text,
-      page: heading.page,
-      endPage,
-      characters: charactersBetween(lines, heading.lineIndex, endIndex),
-    };
-    if (REFERENCE_SECTION_NAMES.test(heading.text)) {
-      references = section;
-    } else {
-      sections.push(section);
-    }
-  }
-
-  return { sections, references };
-}
-
-function findMethodsSubsections(lines: TextLine[], headings: HeadingLine[]): PageReference[] {
-  const methodsHeading = headings.find((heading) => METHOD_SECTION_NAMES.test(heading.text));
-  if (methodsHeading === undefined) {
-    return [];
-  }
-  const nextTopLevel = headings.find((heading) => heading.lineIndex > methodsHeading.lineIndex);
-  const endIndex = nextTopLevel?.lineIndex ?? lines.length;
-  const subsections: PageReference[] = [];
-  for (const heading of headings) {
-    if (heading.lineIndex > methodsHeading.lineIndex && heading.lineIndex < endIndex) {
-      subsections.push({ label: heading.text, page: heading.page });
-    }
-  }
-  return deduplicateReferences(subsections);
-}
-
-function deduplicateReferences(references: PageReference[]): PageReference[] {
+function deduplicateCaptionReferences(references: PageReference[]): PageReference[] {
   const unique = new Map<string, PageReference>();
   for (const reference of references) {
-    const key = `${reference.label.toLowerCase()}-${reference.page}`;
+    const key = reference.label.toLowerCase();
     if (!unique.has(key)) {
       unique.set(key, reference);
     }
   }
-  const result = [...unique.values()];
-  return result;
+  return [...unique.values()];
 }
 
 function findCaptions(lines: TextLine[], label: "Figure" | "Table"): PageReference[] {
@@ -254,7 +104,7 @@ function findCaptions(lines: TextLine[], label: "Figure" | "Table"): PageReferen
     }
     captions.push({ label: `${label} ${identifier}`, page: line.page });
   }
-  return deduplicateReferences(captions);
+  return deduplicateCaptionReferences(captions);
 }
 
 function firstMatch(
@@ -285,28 +135,6 @@ function findPmid(lines: TextLine[]): string | undefined {
   return pmid;
 }
 
-function findYear(lines: TextLine[]): number | undefined {
-  const firstPageLines = lines.filter((line) => line.page <= 2).slice(0, 80);
-  for (const line of firstPageLines) {
-    if (/\b(volume|issue|published|posted|online)\b/i.test(line.text)) {
-      const match = line.text.match(/\b(19\d{2}|20\d{2})\b/);
-      if (match?.[1] !== undefined) {
-        return Number.parseInt(match[1], 10);
-      }
-    }
-  }
-  for (const line of firstPageLines) {
-    if (/\bdoi\b/i.test(line.text)) {
-      continue;
-    }
-    const match = line.text.match(/\b(19\d{2}|20\d{2})\b/);
-    if (match?.[1] !== undefined) {
-      return Number.parseInt(match[1], 10);
-    }
-  }
-  return undefined;
-}
-
 function findIssns(lines: TextLine[]): string[] {
   const issns = new Set<string>();
   for (const line of lines.slice(0, 80)) {
@@ -319,49 +147,56 @@ function findIssns(lines: TextLine[]): string[] {
   return result;
 }
 
-function findJournal(lines: TextLine[]): string | undefined {
-  for (const line of lines.filter((candidate) => candidate.page === 1).slice(0, 30)) {
-    const doiIndex = line.text.search(/\b(?:doi|https?:\/\/doi\.org)\b/i);
-    if (doiIndex <= 0) {
-      continue;
-    }
-    const candidate = line.text
-      .slice(0, doiIndex)
-      .replace(/[;,:\s]+$/, "")
-      .trim();
-    if (/^[A-Za-z][A-Za-z .-]{2,80}$/.test(candidate)) {
-      return candidate.replace(/\s+preprint$/i, "");
-    }
-  }
-  for (const line of lines.filter((candidate) => candidate.page === 1).slice(0, 30)) {
-    const match = line.text.match(
-      /^(nature reviews [a-z -]+|nature [a-z -]+|biorxiv)(?:\s+preprint)?$/i,
+function findArticleType(
+  lines: TextLine[],
+  sections: PaperReport["sections"],
+  journal: string | undefined,
+): { type: ArticleType; evidence?: PageReference } {
+  const firstPage = lines[0]?.page ?? 1;
+  const earlyLines = lines.filter((line) => line.page <= firstPage + 1);
+  const thesis = earlyLines.find((line, index) => {
+    const next = earlyLines[index + 1];
+    const candidate = next?.page === line.page ? `${line.text} ${next.text}` : line.text;
+    return /^(?:an? |this )?(?:doctoral |master'?s )?(?:thesis|dissertation)\s+(?:presented|submitted)\b/i.test(
+      candidate,
     );
-    if (match?.[1] !== undefined) {
-      return match[1];
-    }
+  });
+  if (thesis !== undefined) {
+    return { type: "Thesis / dissertation", evidence: { label: thesis.text, page: thesis.page } };
   }
-  return undefined;
-}
-
-function findArticleType(lines: TextLine[]): { type: ArticleType; evidence?: PageReference } {
-  const earlyLines = lines.filter((line) => line.page <= 2).slice(0, 100);
   for (const line of earlyLines) {
-    if (/^(systematic review|review article|review)$/i.test(line.text.trim())) {
+    if (
+      /^(?:type\s*:?\s+)?(?:(?:systematic|mini|scoping|narrative) review|review(?: articles?)?)$/i.test(
+        line.text,
+      )
+    ) {
       return { type: "Review", evidence: { label: line.text, page: line.page } };
     }
-    if (/^(research letter|letter|letter to the editor|correspondence)$/i.test(line.text.trim())) {
+    if (/^(research letter|letter|letter to the editor|correspondence)$/i.test(line.text)) {
       return { type: "Letter / correspondence", evidence: { label: line.text, page: line.page } };
     }
-    if (/\boriginal article\b|\bresearch article\b/i.test(line.text)) {
+    if (/^(?:type\s*:?\s+)?(?:original (?:research|article)|research article)$/i.test(line.text)) {
       return { type: "Research article", evidence: { label: line.text, page: line.page } };
     }
   }
-  const hasMethods = lines.some((line) => METHOD_SECTION_NAMES.test(cleanHeading(line.text)));
-  const hasResults = lines.some((line) =>
-    /^results?( and discussion)?$/i.test(cleanHeading(line.text)),
-  );
-  if (hasMethods && hasResults) {
+  const contents = earlyLines.find((line) => /^(?:table of )?contents$/i.test(line.text));
+  if (
+    journal === undefined &&
+    contents !== undefined &&
+    earlyLines.filter((line) => line.page === contents.page && /(?:\.\s*){4,}\d+$/.test(line.text))
+      .length >= 2
+  ) {
+    return { type: "Other", evidence: { label: contents.text, page: contents.page } };
+  }
+  const hasMethods = sections.some((section) => isMethodsHeading(section.heading));
+  const hasResults = sections.some((section) => isResultsHeading(section.heading));
+  const abstractMethods = earlyLines.find((line) => /^METHODS[: ]+\p{Lu}/u.test(line.text));
+  const abstractResults =
+    abstractMethods !== undefined &&
+    earlyLines.some(
+      (line) => line.page === abstractMethods.page && /^RESULTS[: ]+\p{Lu}/u.test(line.text),
+    );
+  if ((hasMethods && hasResults) || abstractResults) {
     return { type: "Likely research article" };
   }
   return { type: "Undetermined" };
@@ -423,7 +258,8 @@ function findStudySites(lines: TextLine[]): { sites: string[]; evidence: PageRef
 function findCorrespondingAuthors(lines: TextLine[]): CorrespondingAuthor[] {
   const authors: CorrespondingAuthor[] = [];
   const correspondencePattern = /^(?:correspondence|corresponding author)s?\s*[:.]?\s*(.+)$/i;
-  for (const line of lines.filter((candidate) => candidate.page <= 2)) {
+  const frontMatter = lines.filter((candidate) => candidate.page <= 2);
+  for (const line of frontMatter) {
     const matched = line.text.match(correspondencePattern);
     if (matched?.[1] === undefined) {
       continue;
@@ -440,15 +276,39 @@ function findCorrespondingAuthors(lines: TextLine[]): CorrespondingAuthor[] {
       authors.push({ name, page: line.page });
     }
   }
-  const firstPageText = lines
-    .filter((candidate) => candidate.page === 1)
-    .slice(0, 40)
-    .map((candidate) => candidate.text)
-    .join(" ");
+  const firstPageLines = lines.filter((candidate) => candidate.page === 1);
+  const firstPageText = firstPageLines.map((candidate) => candidate.text).join(" ");
   if (/\bcorresponding author\b/i.test(firstPageText)) {
-    const marker = firstPageText.match(/([A-Z][A-Za-z.'-]+\s+[A-Z][A-Za-z.'-]+)\d*\s*\*/);
-    if (marker?.[1] !== undefined) {
-      authors.push({ name: marker[1], page: 1 });
+    const markerPattern = /\b([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){1,3})\s*\d*\s*\*/g;
+    for (const marker of firstPageText.matchAll(markerPattern)) {
+      const name = marker[1];
+      if (name !== undefined && isLikelyName(name)) {
+        authors.push({ name, page: 1 });
+      }
+    }
+  }
+  const emails = frontMatter.flatMap((line) => {
+    const addresses = line.text.match(/[A-Z0-9._%+-]+@[^\s,;<>]+/gi) ?? [];
+    return addresses.map((address) => ({ address, page: line.page }));
+  });
+  const bylineCandidates = extractNames(firstPageText);
+  for (const email of emails) {
+    const localPart = email.address
+      .split("@", 1)[0]
+      ?.replace(/[^a-z]/gi, "")
+      .toLowerCase();
+    if (localPart === undefined || localPart.length < 3) {
+      continue;
+    }
+    const matchingNames = bylineCandidates.filter((name) => {
+      const compactName = name.replace(/[^a-z]/gi, "").toLowerCase();
+      return compactName.includes(localPart) || localPart.includes(compactName);
+    });
+    if (matchingNames.length === 1) {
+      const matchingName = matchingNames[0];
+      if (matchingName !== undefined) {
+        authors.push({ name: matchingName, page: email.page });
+      }
     }
   }
   const unique = new Map<string, CorrespondingAuthor>();
@@ -459,6 +319,18 @@ function findCorrespondingAuthors(lines: TextLine[]): CorrespondingAuthor[] {
   }
   const result = [...unique.values()];
   return result;
+}
+
+function extractNames(value: string): string[] {
+  const names: string[] = [];
+  const pattern = /\b([A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){1,3})\b/g;
+  for (const match of value.matchAll(pattern)) {
+    const name = match[1];
+    if (name !== undefined && isLikelyName(name)) {
+      names.push(name);
+    }
+  }
+  return names;
 }
 
 function isLikelyName(value: string): boolean {
@@ -486,37 +358,24 @@ function findOriginalDataEvidence(
   return undefined;
 }
 
-function findTitle(lines: TextLine[], metadataTitle: string | undefined): string | undefined {
-  if (metadataTitle !== undefined && normalizedText(metadataTitle).length > 0) {
-    return normalizedText(metadataTitle);
-  }
-  const candidate = lines.find(
-    (line) => line.page === 1 && line.text.length > 20 && line.text.length < 220,
-  );
-  const title = candidate?.text;
-  return title;
-}
-
 /**
  * Returns conservative facts from selectable PDF text. Page layout reconstruction belongs to the
  * PDF adapter, which passes lines in reading order to this pure function.
  */
 export function analyzePaper(pdf: PdfText): PaperReport {
   const lines = readableLines(pdf);
-  const headings = findHeadings(lines);
-  const { sections, references } = buildSections(lines, headings);
+  const { sections, references } = findSections(lines);
   const figures = findCaptions(lines, "Figure");
   const tables = findCaptions(lines, "Table");
   const studySites = findStudySites(lines);
-  const articleType = findArticleType(lines);
-  const totalCharacters = charactersBetween(lines, 0, lines.length);
+  const totalCharacters = countCharacters(lines);
+  const citation = findCitation(lines, pdf.metadata);
+  const articleType = findArticleType(lines, sections, citation.journal);
   const report: PaperReport = {
-    title: findTitle(lines, pdf.metadata.title),
-    journal: findJournal(lines),
+    ...citation,
     doi: findDoi(lines, pdf.metadata.doi),
     pmid: findPmid(lines),
     issns: findIssns(lines),
-    year: findYear(lines),
     articleType: articleType.type,
     articleTypeEvidence: articleType.evidence,
     pageCount: pdf.pageCount,
@@ -524,7 +383,6 @@ export function analyzePaper(pdf: PdfText): PaperReport {
     totalCharacters,
     sections,
     references,
-    methodsSubsections: findMethodsSubsections(lines, headings),
     figures,
     tables,
     correspondingAuthors: findCorrespondingAuthors(lines),
