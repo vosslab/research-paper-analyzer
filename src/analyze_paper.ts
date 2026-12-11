@@ -183,8 +183,10 @@ function findArticleType(
   if (
     journal === undefined &&
     contents !== undefined &&
-    earlyLines.filter((line) => line.page === contents.page && /(?:\.\s*){4,}\d+$/.test(line.text))
-      .length >= 2
+    earlyLines.filter(
+      (line) =>
+        line.page === contents.page && /^\d+(?:\.\d+)*\s+.+(?:\.\s*){4,}\d+$/.test(line.text),
+    ).length >= 2
   ) {
     return { type: "Other", evidence: { label: contents.text, page: contents.page } };
   }

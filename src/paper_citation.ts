@@ -17,7 +17,8 @@ const VOLUME = /\b(?:volume|vol\.?|issue|no\.?|number)\s*\d+/i;
 const JOURNAL_CITATION_FORMATS = [
   /^(.+?)\s*,?\s+\d{1,4}:\s*\d+(?:\s*[-\u2013]\s*\d+)?\s*,\s*(19\d{2}|20\d{2})\b/,
   /^(.+?)\s+\((19\d{2}|20\d{2})\)\.?\s+\d+[,:]/,
-  /^(.+?)\s+(19\d{2}|20\d{2})\.\s*\d{1,4}:\s*\d+/,
+  /^(.+?)\s+(19\d{2}|20\d{2})[.:;]\s*\d{1,4}:\s*\d+/,
+  /^(.+?)\s+\d{1,4},\s*\d+[-\u2013]\d+\s+(?:published by\s+[^\d]+)?\(?(19\d{2}|20\d{2})\b/i,
 ];
 const LABELED_DATE = new RegExp(
   `^(?:published(?:\\s+online)?|publication date|date of publication|(?:this version )?posted)\\s*[:,-]?\\s*(?:on\\s+)?(?:(?:\\d{1,2}\\s+)?(?:${MONTH_NAME})\\.?\\s+(?:\\d{1,2},?\\s+)?)?(19\\d{2}|20\\d{2})\\b|^article in\\b.*?\\b(19\\d{2}|20\\d{2})\\b`,

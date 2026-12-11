@@ -45,7 +45,7 @@
   published 2023 review. The app presents the selected PDF's own citation rather than treating a
   preprint as its later journal version.
 
-### Verification
+### Developer Tests and Notes
 
 - Final `./build_github_pages.sh` passed. A clean scratch `npm ci` passed, and the generated
   `dist/` artifact was verified; public Pages publication remains outside this change.
@@ -53,6 +53,12 @@
   warnings in `tools/html_to_pdf.mjs`.
 - Final Playwright smoke checks passed in Chromium, Firefox, and WebKit, including the delayed
   OpenAlex catalog state. `source source_me.sh && python3 -m pytest tests/ -q` passed 974 tests.
+- Reran the revised analyzer on 146 local PDFs. Of 144 summaries, 17 had no section chart,
+  down from 34. Charts over 50 rows dropped from six to zero. Figure and table results matched
+  the previous run across all 144 summaries.
+- Verified the opening-page citations for Coleman, Artemia, Divate, and Kosh against the PDFs.
+  In a source-checked set of 12 documents, 10 matched the expected type and two remained
+  undetermined. The final build passed 22 Node tests and the smoke test in all three browsers.
 - The Chromium course comparison under the repository subpath extracted five Huang headings and
   six Beydag-Tasoz headings, found Qiao Zhou and Anne Grapin-Botton as corresponding authors,
   and located Huang Figure 2 on PDF page 9 and Methods on page 33. The evidence screenshot is

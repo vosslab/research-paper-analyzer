@@ -171,8 +171,8 @@ test("recognizes a paginated table of contents before inferring a research artic
     makePdf([
       line(1, "An example reference guide", 20),
       line(2, "Contents", 14),
-      line(2, "Chapter 1. Methods . . . . . 3"),
-      line(2, "Chapter 2. Results . . . . . 4"),
+      line(2, "1 Methods . . . . . 3"),
+      line(2, "2 Results . . . . . 4"),
       line(3, "Methods", 14),
       line(4, "Results", 14),
     ]),
