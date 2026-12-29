@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { additionalArticleTypes } from "../src/paper_report.ts";
 import { hasMethodsHeading, hasSupplement } from "./corpus_scoring_fields.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -57,6 +58,9 @@ function normalizedText(value) {
     : null;
 }
 
+// Keep the original corpus categories while retaining specific labels in per-paper output.
+const secondaryTypes = new Set(additionalArticleTypes.map(normalizedText));
+
 function normalizedArticleType(value) {
   let type = normalizedText(value);
   if (type === null) return null;
@@ -79,6 +83,7 @@ function normalizedArticleType(value) {
   if (type === "thesis dissertation" || type === "thesis" || type === "dissertation")
     return "thesis dissertation";
   if (type === "book") return "book";
+  if (secondaryTypes.has(type)) return "other";
   if (type.startsWith("other ") || value.trim().toLowerCase().startsWith("other:")) return "other";
   return type;
 }
@@ -492,7 +497,7 @@ async function main() {
     schemaVersion: 1,
     methodology: {
       articleType:
-        "Exact category agreement after normalizing explicit equivalents: Mini Review to Review, Research Letter to Letter / correspondence, and unrecognized Other: subtype labels to Other. The original source label and evidence remain in the per-paper records.",
+        "Exact category agreement after normalizing explicit equivalents: Mini Review to Review, Research Letter to Letter / correspondence, and lower-priority formats and remaining Other: labels to Other. The original source label and evidence remain in the per-paper records.",
       headings:
         "Independently verified main-section heading examples are recall-only. Unlisted headings are not treated as negatives.",
       unknowns:

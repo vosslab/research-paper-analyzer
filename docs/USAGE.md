@@ -57,6 +57,8 @@ a PDF has unreadable pages or a layout that does not yield reliable text. Corres
 names come from printed correspondence notes, with byline names used to resolve initials, marks,
 or e-mail addresses when possible. Use **Show details** to check the detected evidence in the PDF.
 
+See [Manuscript and article types](ARTICLE_TYPES.md) for all classification choices.
+
 **Research candidate** means the extracted PDF has both Methods-like and Results-like evidence. It
 does not identify the publisher's format or assign a probability. A letter can contain original
 research, so use the printed article label when that distinction matters.

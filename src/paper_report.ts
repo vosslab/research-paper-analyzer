@@ -43,6 +43,30 @@ export type AffiliationLocation = {
   source: "corresponding-author" | "affiliation-country" | "affiliation-region";
 };
 
+export const additionalArticleTypes = [
+  "Communication",
+  "Short communication",
+  "Brief communication",
+  "Rapid communication",
+  "Accelerated communication",
+  "Technical note",
+  "Technical report",
+  "Technical advance",
+  "Methodology article",
+  "Short report",
+  "Editorial",
+  "Perspective",
+  "Primer",
+  "Commentary",
+  "Addendum",
+  "Meeting abstract",
+  "Study protocol",
+  "Ways & Means",
+  "Insight",
+  "Book chapter",
+  "Supplement",
+] as const;
+
 export type ArticleType =
   | "Research article"
   | "Likely research article"
@@ -50,7 +74,7 @@ export type ArticleType =
   | "Letter / correspondence"
   | "Thesis / dissertation"
   | "Book"
-  | "Other"
+  | (typeof additionalArticleTypes)[number]
   | "Undetermined";
 
 export type PaperReport = {

@@ -21,3 +21,14 @@ authoritative code or contract document, rather than a person.
 
 **Owner.** <the authoritative code or contract doc>
 ```
+
+### Preserve specific manuscript formats
+
+**Decision.** Report named formats separately and group lower-priority formats for scoring.
+
+**Why.** Students can identify what they opened while existing corpus scores remain comparable.
+
+**Consequence.** Preserve the detected label in each result. New secondary formats need no
+individual accuracy target.
+
+**Owner.** [Manuscript and article types](ARTICLE_TYPES.md)

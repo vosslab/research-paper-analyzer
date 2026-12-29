@@ -101,7 +101,10 @@ async function writeFixture(directory, data, omitLastLabel = false) {
 test("scores the full manifest and preserves explicit non-article type labels", async () => {
   const directory = await mkdtemp(join(tmpdir(), "full-paper-evaluation-"));
   try {
-    const paths = await writeFixture(directory, fixture());
+    const data = fixture();
+    data.labels[2].articleType = "Other: Technical Note";
+    data.raw.results[2].articleType = "Technical note";
+    const paths = await writeFixture(directory, data);
     await executeFile(process.execPath, [
       script,
       paths.manifestPath,

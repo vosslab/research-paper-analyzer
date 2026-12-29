@@ -7,6 +7,9 @@ section sizes, and figure and table counts at a glance. The PDF stays in the bro
 
 ## See a paper at a glance
 
+See [Manuscript and article types](docs/ARTICLE_TYPES.md) for every classification and what
+**Research candidate** means.
+
 The section chart shows where each section starts in the PDF and how much text it contains.
 The reading prompt suggests a question to ask about a figure, table, or claim. Open
 **Show details** to find caption pages and subsection headings. In Huang and colleagues'

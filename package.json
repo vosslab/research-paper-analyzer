@@ -14,13 +14,13 @@
 	"devDependencies": {
 		"@types/node": ">=26.6.12",
 		"esbuild": ">=0.28.2",
-		"typescript": ">=7.0.2",
-		"oxlint": ">=1.97.0",
-		"oxlint-tsgolint": ">=7.0.2009",
-		"playwright": ">=1.66.0",
-		"prettier": ">=3.10.2",
-		"tsx": ">=4.23.15",
-		"@playwright/test": ">=1.66.0"
+		"typescript": ">=7.1.2",
+		"oxlint": ">=1.100.0",
+		"oxlint-tsgolint": ">=7.1.2000",
+		"playwright": ">=1.66.1",
+		"prettier": ">=3.10.3",
+		"tsx": ">=4.23.18",
+		"@playwright/test": ">=1.66.1"
 	},
 	"allowScripts": {
 		"esbuild@0.28.2": true,

@@ -122,14 +122,7 @@ function createStats(report: PaperReport): HTMLElement {
 
 function createArticleTypeStat(report: PaperReport): HTMLElement {
   const inferred = report.articleType === "Likely research article";
-  const label = report.articleTypeEvidence?.label ?? "Other";
-  const value = inferred
-    ? "Research candidate"
-    : report.articleType === "Other"
-      ? /^this chapter/i.test(label)
-        ? "Book chapter"
-        : label
-      : report.articleType;
+  const value = inferred ? "Research candidate" : report.articleType;
   const stat = createElement("div", "stat");
   stat.dataset.articleType = report.articleType;
   stat.setAttribute("aria-label", `Article type: ${value}`);
@@ -258,8 +251,8 @@ function readingStep(report: PaperReport): [string, string] {
   if (
     report.articleType === "Book" ||
     report.articleType === "Thesis / dissertation" ||
-    (report.articleType === "Other" &&
-      /^(?:supplement|this chapter)/i.test(report.articleTypeEvidence?.label ?? ""))
+    report.articleType === "Supplement" ||
+    report.articleType === "Book chapter"
   ) {
     return [
       "Check the source",

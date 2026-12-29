@@ -478,7 +478,9 @@ test("reads publisher types despite spacing, page numbers, or access badges", ()
     ["R E S E A R C H  P A P E R S", "Research article"],
     ["LETTERS TO NATURE", "Letter / correspondence"],
     ["Systematic review and meta-analysis", "Review"],
-    ["Technical Note Open Access", "Other"],
+    ["Technical Note Open Access", "Technical note"],
+    ["Rapid Communications", "Rapid communication"],
+    ["EDITORIAL", "Editorial"],
   ]) {
     const report = analyzePaper(makePdf([line(1, text), line(2, "Methods"), line(3, "Results")]));
     assert.equal(report.articleType, type);
@@ -538,7 +540,7 @@ test("accepts a delayed explicit masthead and distinguishes a supplement cover",
   const paper = analyzePaper(makePdf([line(1, "Abstract"), line(1, "RESEARCH ARTICLE")]));
   assert.equal(paper.articleType, "Research article");
   const supplement = analyzePaper(makePdf([line(1, "Supplemental Data"), line(2, "Results")]));
-  assert.equal(supplement.articleType, "Other");
+  assert.equal(supplement.articleType, "Supplement");
   assert.equal(supplement.articleTypeEvidence.label, "Supplemental Data");
 });
 
@@ -561,6 +563,6 @@ test("a publisher chapter notice takes precedence over the parent book's imprint
       line(2, "Contents"),
     ]),
   );
-  assert.equal(report.articleType, "Other");
+  assert.equal(report.articleType, "Book chapter");
   assert.equal(report.articleTypeEvidence.page, 1);
 });

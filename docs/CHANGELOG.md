@@ -1,3 +1,11 @@
+## 2026-12-29
+
+### Additions and New Features
+
+- Split Other into 21 named formats and kept the historical benchmark grouping.
+- Documented all [manuscript and article types](ARTICLE_TYPES.md) and linked the guide from
+  the README and usage instructions.
+
 ## 2026-12-11
 
 ### Additions and New Features

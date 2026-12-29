@@ -1,6 +1,7 @@
 import type { JournalMetricCatalog } from "./journal_metrics.js";
 import { findCitation } from "./paper_citation.js";
 import { findCorrespondingAuthors } from "./paper_correspondence.js";
+import { additionalArticleTypes } from "./paper_report.js";
 import type {
   AffiliationLocation,
   ArticleType,
@@ -385,6 +386,10 @@ function findReadingClue(
   return undefined;
 }
 
+const additionalLabels = new Map<string, ArticleType>(
+  additionalArticleTypes.map((type) => [type.replace(/ /g, "").toLowerCase(), type]),
+);
+
 function publisherType(text: string): ArticleType | undefined {
   // PDF text can join a running page number or an access badge to the type.
   const label = text
@@ -406,13 +411,7 @@ function publisherType(text: string): ArticleType | undefined {
     )
   )
     return "Research article";
-  if (
-    /^(?:(?:short|brief|rapid|accelerated)?communications?|technical(?:note|report|advance)|methodologyarticle|shortreport|editorial|perspective|primer|commentary|addendum|meetingabstract|studyprotocol|ways&means|insight)$/.test(
-      label,
-    )
-  )
-    return "Other";
-  return undefined;
+  return additionalLabels.get(label.replace(/communications$/, "communication"));
 }
 
 function findArticleType(
@@ -460,7 +459,7 @@ function findArticleType(
       index < 5 &&
       /^supplement(?:al|ary) (?:information|data|materials?)$/i.test(line.text)
     ) {
-      return { type: "Other", evidence: { label: line.text, page: line.page } };
+      return { type: "Supplement", evidence: { label: line.text, page: line.page } };
     }
     if (inBody && !/\b(?:articles?|papers?|type|research)\b/i.test(line.text)) continue;
     const type = publisherType(line.text);
@@ -721,7 +720,7 @@ export function analyzePaper(pdf: PdfText, catalog?: JournalMetricCatalog): Pape
   );
   const articleType =
     chapter !== undefined
-      ? { type: "Other" as const, evidence: { label: chapter.text, page: chapter.page } }
+      ? { type: "Book chapter" as const, evidence: { label: chapter.text, page: chapter.page } }
       : bookOutline === undefined
         ? findArticleType(lines, sections, citation.journal)
         : { type: "Book" as const, evidence: bookOutline };
